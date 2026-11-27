@@ -1,7 +1,7 @@
 // src/screens/I01-institution-structure/I01.test.tsx
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { server } from '../../mocks/server';
 import { renderWithProviders } from '../../test/utils';
@@ -11,6 +11,9 @@ import Screen from './index';
 
 const MANAGER = 'mock.yuval.mizrahi@school.example';
 const PARENT = 'mock.amit.biton@school.example';
+
+const EMPTY_PREVIEW = /יש לבחור שכבה אחת לפחות/;
+const TYPE_HINT = 'יש לבחור קודם סוג מוסד';
 
 type User = ReturnType<typeof userEvent.setup>;
 
@@ -22,20 +25,41 @@ async function renderScreen() {
 
 const heading = (name: RegExp) => screen.getByRole('heading', { name });
 
+async function chooseType(user: User, label: string) {
+  await user.click(screen.getByRole('combobox', { name: /סוג מוסד/ }));
+  await user.click(screen.getByRole('option', { name: label }));
+}
+
+async function chooseLevels(user: User, labels: string[]) {
+  await user.click(screen.getByRole('combobox', { name: /שכבות לימוד/ }));
+  for (const label of labels) {
+    await user.click(screen.getByRole('checkbox', { name: label }));
+  }
+  await user.keyboard('{Escape}');
+}
+
 async function fillValidForm(user: User) {
   await user.type(screen.getByRole('textbox', { name: /שם המוסד/ }), 'תל-אביב');
-
-  await user.click(screen.getByRole('combobox', { name: /סוג מוסד/ }));
-  await user.click(screen.getByRole('option', { name: 'בית ספר יסודי' }));
-
-  await user.click(screen.getByRole('combobox', { name: /שכבות לימוד/ }));
-  await user.click(screen.getByRole('checkbox', { name: 'יסודי' }));
-  await user.keyboard('{Escape}');
+  await chooseType(user, 'בית ספר יסודי');
+  await chooseLevels(user, ["ז'"]);
 }
 
 async function goToConfirm(user: User) {
   await fillValidForm(user);
   await user.click(screen.getByRole('button', { name: /המשך/ }));
+}
+
+// שורות הנתונים בטבלת התצוגה המקדימה (בלי שורת הכותרת)
+function previewRows() {
+  const table = screen.getByRole('table', { name: /תצוגה מקדימה/ });
+  return within(table)
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) =>
+      within(row)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent),
+    );
 }
 
 describe('I01 institution structure wizard', () => {
@@ -91,14 +115,97 @@ describe('I01 institution structure wizard', () => {
     const user = userEvent.setup();
     await renderScreen();
 
-    await user.click(screen.getByRole('combobox', { name: /שכבות לימוד/ }));
-    await user.click(screen.getByRole('checkbox', { name: 'יסודי' }));
+    await chooseType(user, 'חטיבת ביניים');
+    await chooseLevels(user, ["ז'"]);
 
     await user.click(screen.getByRole('combobox', { name: /מספר כיתות בכל שכבה/ }));
     await user.click(screen.getByRole('option', { name: '3' }));
 
-    expect(screen.getAllByText('יסודי').length).toBeGreaterThan(0);
-    expect(screen.getByText('א, ב, ג')).toBeInTheDocument();
+    expect(previewRows()).toEqual([["שכבה ז'", 'ז1, ז2, ז3']]);
+  });
+
+  it('shows an empty state in the preview until a level is chosen', async () => {
+    const user = userEvent.setup();
+    await renderScreen();
+
+    expect(screen.getByText(EMPTY_PREVIEW)).toBeInTheDocument();
+
+    await chooseType(user, 'בית ספר יסודי');
+    expect(screen.getByText(EMPTY_PREVIEW)).toBeInTheDocument();
+
+    await chooseLevels(user, ["א'"]);
+
+    expect(screen.queryByText(EMPTY_PREVIEW)).not.toBeInTheDocument();
+  });
+
+  it('offers different levels for each institution type, and none before a type is chosen', async () => {
+    const user = userEvent.setup();
+    await renderScreen();
+
+    // לפני בחירת סוג מוסד: hint ואין אפשרויות
+    expect(screen.getByText(TYPE_HINT)).toBeInTheDocument();
+    await user.click(screen.getByRole('combobox', { name: /שכבות לימוד/ }));
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+    await user.keyboard('{Escape}');
+
+    // אין "בית ספר משולב"
+    await user.click(screen.getByRole('combobox', { name: /סוג מוסד/ }));
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'גן',
+      'בית ספר יסודי',
+      'חטיבת ביניים',
+      'תיכון',
+    ]);
+    await user.keyboard('{Escape}');
+
+    const levelsByType: [string, string[]][] = [
+      ['גן', ['טרום טרום חובה', 'טרום חובה', 'חובה']],
+      ['בית ספר יסודי', ["א'", "ב'", "ג'", "ד'", "ה'", "ו'", "ז'", "ח'"]],
+      ['חטיבת ביניים', ["ז'", "ח'", "ט'"]],
+      ['תיכון', ["ט'", "י'", 'י"א', 'י"ב']],
+    ];
+
+    for (const [type, expected] of levelsByType) {
+      await chooseType(user, type);
+      expect(screen.queryByText(TYPE_HINT)).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('combobox', { name: /שכבות לימוד/ }));
+      const group = screen.getByRole('group', { name: 'שכבות לימוד' });
+      expect(within(group).getAllByRole('checkbox')).toHaveLength(expected.length);
+      for (const label of expected) {
+        expect(within(group).getByRole('checkbox', { name: label })).toBeInTheDocument();
+      }
+      await user.keyboard('{Escape}');
+    }
+  });
+
+  it('names kindergarten classes with a space and orders rows by the level order', async () => {
+    const user = userEvent.setup();
+    await renderScreen();
+
+    await chooseType(user, 'גן');
+    // נבחרות בסדר הפוך מסדר השכבות
+    await chooseLevels(user, ['טרום חובה', 'טרום טרום חובה']);
+
+    expect(previewRows()).toEqual([
+      ['טרום טרום חובה', 'טרום טרום חובה 1, טרום טרום חובה 2'],
+      ['טרום חובה', 'טרום חובה 1, טרום חובה 2'],
+    ]);
+  });
+
+  it('resets the chosen levels when the institution type changes', async () => {
+    const user = userEvent.setup();
+    await renderScreen();
+
+    await chooseType(user, 'חטיבת ביניים');
+    await chooseLevels(user, ["ט'"]);
+    expect(previewRows()).toEqual([["שכבה ט'", 'ט1, ט2']]);
+
+    await chooseType(user, 'תיכון');
+
+    expect(screen.getByText(EMPTY_PREVIEW)).toBeInTheDocument();
+    await user.click(screen.getByRole('combobox', { name: /שכבות לימוד/ }));
+    expect(screen.getByRole('checkbox', { name: "ט'" })).not.toBeChecked();
   });
 
   it('moves to the confirmation step with a summary when the form is valid', async () => {
@@ -111,7 +218,8 @@ describe('I01 institution structure wizard', () => {
     expect(screen.getByText('תל-אביב')).toBeInTheDocument();
     expect(screen.getByText('בית ספר יסודי')).toBeInTheDocument();
     expect(screen.getByText('תשפ"ז')).toBeInTheDocument();
-    expect(screen.getByText('א, ב')).toBeInTheDocument();
+    expect(screen.getByText("שכבה ז'")).toBeInTheDocument();
+    expect(screen.getByText('ז1, ז2')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'אישור' })).toBeInTheDocument();
   });
 
@@ -154,7 +262,7 @@ describe('I01 institution structure wizard', () => {
     expect(structureBodies).toEqual([
       {
         id: 'inst-1',
-        body: expect.objectContaining({ levels: ['elementary'], classesPerLevel: 2 }),
+        body: expect.objectContaining({ levels: ['ז'], classesPerLevel: 2 }),
       },
     ]);
   });
