@@ -1,6 +1,15 @@
-import { ScreenPlaceholder } from '../../components/ScreenPlaceholder';
+import { PageHeader, MetricCard } from '../../components/ui';
 
-// Replace this placeholder with the real screen. Read SPEC.md in this folder first.
 export default function Screen() {
-  return <ScreenPlaceholder id="N02" name={'היסטוריית נוכחות של תלמיד'} owner="C-04" />;
+  return (
+    <div className="space-y-6">
+      <PageHeader title="היסטוריית נוכחות של תלמיד" />
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <MetricCard label="איחורים" value="—" />
+        <MetricCard label="ימי היעדרות" value="—" />
+        <MetricCard label="אחוז נוכחות" value="—" />
+      </div>
+    </div>
+  );
 }
