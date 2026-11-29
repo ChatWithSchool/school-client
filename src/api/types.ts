@@ -125,7 +125,11 @@ export type GradeChange = {
   studentId: string;
   assessmentId: string;
   changedBy: string;
-  changedByName: string;
+  /** Not in the API contract yet; when absent, the UI shows changedBy. */
+  changedByName?: string;
+  /** Display names are mock/API enrichments; the contract currently exposes only the IDs. */
+  studentName?: string;
+  subjectName?: string;
   oldScore: number | null;
   newScore: number | null;
   reason: string | null;

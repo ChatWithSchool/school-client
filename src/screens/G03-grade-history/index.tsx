@@ -1,16 +1,13 @@
+import { useSearchParams } from 'react-router-dom';
+import { useListAssessmentsQuery } from '../../api/assessmentsApi';
 import { useGetMeQuery } from '../../api/authApi';
 import { useGetGradeHistoryQuery } from '../../api/gradesApi';
-import { Avatar, Card, PageHeader, Table, type TableColumn } from '../../components/ui';
-import {
-  EmptyState,
-  ErrorState,
-  ForbiddenState,
-  LoadingSkeleton,
-} from '../../components/StateViews';
-import { usePermission } from '../../features/auth/usePermission';
+import { useGetMyTeachingQuery } from '../../api/teachingApi';
 import type { GradeChange } from '../../api/types';
-
-const GRADE_ID = 'grd-asm-1-stu-17';
+import { useAppSelector } from '../../app/hooks';
+import { ErrorState, ForbiddenState, LoadingSkeleton } from '../../components/StateViews';
+import { Avatar, Card, EmptyState, PageHeader, Table, type TableColumn } from '../../components/ui';
+import { pathFor } from '../../routes/screens';
 
 /** 16.10 11:20 */
 function formatChangeDate(iso: string): string {
@@ -30,12 +27,16 @@ const columns: TableColumn<GradeChange>[] = [
     key: 'changedBy',
     header: 'מי שינה',
     className: 'w-44',
-    cell: (row) => (
-      <span className="flex items-center gap-2.5">
-        <span className="text-body-strong text-fg">{row.changedByName}</span>
-        <Avatar size="M" name={row.changedByName} />
-      </span>
-    ),
+    cell: (row) => {
+      // changedByName is not in the contract yet: without it, show the id
+      const name = row.changedByName ?? row.changedBy;
+      return (
+        <span className="flex items-center gap-2.5">
+          <span className="text-body-strong text-fg">{name}</span>
+          <Avatar size="M" name={name} />
+        </span>
+      );
+    },
   },
   {
     key: 'oldScore',
@@ -57,38 +58,70 @@ const columns: TableColumn<GradeChange>[] = [
   },
 ];
 
+/** G03 · Grade history: who changed a grade, when, and what it was before. */
 export default function Screen() {
-  const level = usePermission('G03');
-  const { isLoading: meLoading } = useGetMeQuery();
+  const [params] = useSearchParams();
+  const gradeId = params.get('gradeId');
+
+  const token = useAppSelector((state) => state.auth.token);
+  const { data: me, isLoading: meLoading } = useGetMeQuery(undefined, { skip: !token });
+  const level = me?.permissions.G03;
   const forbidden = !meLoading && !level;
-  const { data, isLoading, isError, error, refetch } = useGetGradeHistoryQuery(GRADE_ID, {
-    skip: meLoading || forbidden,
+  const { data, isLoading, isError, error, refetch } = useGetGradeHistoryQuery(gradeId ?? '', {
+    skip: !gradeId || meLoading || forbidden,
   });
-  const loading = meLoading || isLoading;
+
+  // the title area: the assessment and the subject of the grade
+  const change = data?.items[0];
+  const { data: assessments } = useListAssessmentsQuery(undefined, { skip: !change || forbidden });
+  const { data: teaching } = useGetMyTeachingQuery(undefined, { skip: level !== 'scoped' });
+  const assessment = assessments?.items.find((a) => a.id === change?.assessmentId);
+  const subjectName =
+    change?.subjectName ??
+    teaching?.items.find((c) => c.subjectId === assessment?.subjectId)?.subjectName ??
+    assessment?.subjectId;
+  const subtitle = [
+    change?.studentName ?? change?.studentId,
+    subjectName,
+    assessment?.title ?? change?.assessmentId,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   if (forbidden || (error as { status?: number } | undefined)?.status === 403)
     return <ForbiddenState />;
 
+  const loading = meLoading || isLoading;
+
   return (
-    <div className="space-y-4 p-4">
+    <div className="space-y-6">
       <PageHeader
-        title="היסטוריית שינויי ציון"
-        breadcrumbs={[{ label: 'ציונים', to: '/grades' }, { label: 'היסטוריית שינויי ציון' }]}
+        title="היסטוריית ציון"
+        subtitle={subtitle}
+        breadcrumbs={[{ label: 'ציונים', to: pathFor('G01') }, { label: 'היסטוריית ציון' }]}
       />
 
       <Card title="שינויים">
-        {loading && <LoadingSkeleton rows={4} />}
-        {isError && <ErrorState message="לא ניתן לטעון את ההיסטוריה." onRetry={refetch} />}
-        {!loading && !isError && (
-          <Table
-            caption="היסטוריית שינויי ציון"
-            rows={data?.items ?? []}
-            getRowId={(row) => row.id}
-            columns={columns}
-            className="w-full"
-            wrapperClassName="overflow-x-auto"
-            empty={<EmptyState title="אין נתוני היסטוריה להצגה." />}
+        {!gradeId ? (
+          <EmptyState
+            title="לא נבחר ציון"
+            text="כדי לראות היסטוריה, לחצי על 'היסטוריה' ליד ציון במסך הזנת הציונים."
           />
+        ) : (
+          <>
+            {loading && <LoadingSkeleton rows={4} />}
+            {isError && <ErrorState message="לא ניתן לטעון את ההיסטוריה." onRetry={refetch} />}
+            {!loading && !isError && (
+              <Table
+                caption="היסטוריית שינויי ציון"
+                rows={data?.items ?? []}
+                getRowId={(row) => row.id}
+                columns={columns}
+                className="w-full"
+                empty={<EmptyState title="אין נתוני היסטוריה להצגה." />}
+              />
+            )}
+          </>
         )}
       </Card>
     </div>
