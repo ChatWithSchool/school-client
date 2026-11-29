@@ -11,16 +11,14 @@ import {
   Modal,
   useToast,
 } from '../../components/ui';
-import type { ModalFooter } from '../../components/ui';
-import { ForbiddenState } from '../../components/StateViews';
-import { usePermission } from '../../features/auth/usePermission';
-import { useGetMeQuery } from '../../api/authApi'; // התאימי לנתיב שבו A07 מייבאת אותו
+import { ErrorState, ForbiddenState, LoadingSkeleton } from '../../components/StateViews';
+import { canWrite, usePermission } from '../../features/auth/usePermission';
+import { useGetMeQuery } from '../../api/authApi';
 import { pathFor } from '../../routes/screens';
 import {
   useCreateStudentMutation,
-  useGetClassesQuery,
+  useGetClassesQuery, // זמני: אחרי #32 להחליף ב-useListClassesQuery מ-'../../api/subjectsAssignmentsApi'
   useGetStudentQuery,
-  useGetStudentTagsQuery,
   useLazyCheckStudentDuplicateQuery,
   useUpdateStudentMutation,
 } from '../../api/studentsApi';
@@ -64,6 +62,9 @@ const EMPTY_FORM: FormData = {
   notes: '',
   tags: [],
 };
+
+// זמני: GET /student-tags לא קיים בחוזה. רשימה קבועה עד שיוגדר endpoint.
+const STUDENT_TAGS = ['חדש', 'מעקב'];
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_REGEX = /^0\d{1,2}-?\d{3}-?\d{4}$/;
@@ -118,8 +119,8 @@ function getErrorMessage(error: unknown, fallback: string): string {
 }
 
 export default function StudentFormPage() {
-  const permissionLevel = usePermission('students');
-  const hasWriteAccess = String(permissionLevel) === 'write';
+  const level = usePermission('S02');
+  const hasWriteAccess = canWrite(level);
   const { isLoading: isMeLoading } = useGetMeQuery();
   const [searchParams] = useSearchParams();
   const editId = searchParams.get('id');
@@ -139,12 +140,16 @@ export default function StudentFormPage() {
   const latestForm = useRef(form);
   latestForm.current = form;
 
-  const { data: student, error: studentError } = useGetStudentQuery(editId ?? '', {
+  const {
+    data: student,
+    error: studentError,
+    refetch: refetchStudent,
+  } = useGetStudentQuery(editId ?? '', {
     skip: !editId || !hasWriteAccess,
     refetchOnMountOrArgChange: true,
   });
+  // זמני: אחרי #32 להחליף ב-useListClassesQuery
   const { data: classesData } = useGetClassesQuery(undefined, { skip: !hasWriteAccess });
-  const { data: tagsData } = useGetStudentTagsQuery(undefined, { skip: !hasWriteAccess });
   const [checkDuplicate] = useLazyCheckStudentDuplicateQuery();
   const [createStudent, { isLoading: isCreating }] = useCreateStudentMutation();
   const [updateStudent, { isLoading: isUpdating }] = useUpdateStudentMutation();
@@ -157,7 +162,6 @@ export default function StudentFormPage() {
     ],
     [classesData],
   );
-  const tagOptions = useMemo(() => (tagsData?.items ?? []).map((t) => t.name), [tagsData]);
 
   const loadError = studentError
     ? getErrorMessage(studentError, 'שגיאה בטעינת נתוני התלמיד')
@@ -195,19 +199,20 @@ export default function StudentFormPage() {
   }, [isDirty]);
 
   const listPath = pathFor('S01');
+  const pageTitle = isEdit ? 'עריכת תלמיד' : 'תלמיד חדש';
+  const header = (
+    <PageHeader
+      title={pageTitle}
+      breadcrumbs={[{ label: 'תלמידים', to: listPath }, { label: pageTitle }]}
+    />
+  );
 
   // עד שהמשתמשת נטענה אי אפשר לדעת אם יש הרשאה - לא מציגים "אין הרשאה" בטעות
   if (isMeLoading) {
     return (
       <div className="flex flex-col gap-6 p-6 max-w-3xl mx-auto">
-        <PageHeader
-          title={isEdit ? 'עריכת תלמיד' : 'תלמיד חדש'}
-          breadcrumbs={[
-            { label: 'תלמידים', to: listPath },
-            { label: isEdit ? 'עריכת תלמיד' : 'תלמיד חדש' },
-          ]}
-        />
-        <p className="text-body text-muted">טוען...</p>
+        {header}
+        <LoadingSkeleton />
       </div>
     );
   }
@@ -367,31 +372,11 @@ export default function StudentFormPage() {
     set('tags', form.tags.includes(tag) ? form.tags.filter((t) => t !== tag) : [...form.tags, tag]);
   }
 
-  const leaveFooter = {
-    variant: 'double',
-    confirmLabel: 'צא',
-    cancelLabel: 'הישאר בעמוד',
-    onConfirm: confirmLeave,
-    onCancel: () => setIsLeaveModalOpen(false),
-    confirm: { label: 'צא', onClick: confirmLeave },
-    cancel: { label: 'הישאר בעמוד', onClick: () => setIsLeaveModalOpen(false) },
-  } as unknown as ModalFooter;
-
   if (loadError) {
     return (
       <div className="flex flex-col gap-6 p-6 max-w-3xl mx-auto">
-        <PageHeader
-          title="עריכת תלמיד"
-          breadcrumbs={[{ label: 'תלמידים', to: listPath }, { label: 'עריכת תלמיד' }]}
-        />
-        <div className="rounded-xl border border-line bg-surface p-6 flex flex-col gap-4">
-          <p className="text-body text-fg">{loadError}</p>
-          <div className="flex gap-3">
-            <Button variant="secondary" onClick={() => navigate(listPath)}>
-              חזרה לרשימה
-            </Button>
-          </div>
-        </div>
+        {header}
+        <ErrorState message={loadError} onRetry={refetchStudent} />
       </div>
     );
   }
@@ -399,24 +384,15 @@ export default function StudentFormPage() {
   if (isEdit && hydratedId !== editId) {
     return (
       <div className="flex flex-col gap-6 p-6 max-w-3xl mx-auto">
-        <PageHeader
-          title="עריכת תלמיד"
-          breadcrumbs={[{ label: 'תלמידים', to: listPath }, { label: 'עריכת תלמיד' }]}
-        />
-        <p className="text-body text-muted">טוען נתוני תלמיד...</p>
+        {header}
+        <LoadingSkeleton />
       </div>
     );
   }
 
   return (
     <div className="flex flex-col gap-6 p-6 max-w-3xl mx-auto">
-      <PageHeader
-        title={isEdit ? 'עריכת תלמיד' : 'תלמיד חדש'}
-        breadcrumbs={[
-          { label: 'תלמידים', to: listPath },
-          { label: isEdit ? 'עריכת תלמיד' : 'תלמיד חדש' },
-        ]}
-      />
+      {header}
 
       {/* פרטים אישיים */}
       <section className="rounded-xl border border-line bg-surface p-6 flex flex-col gap-4">
@@ -505,7 +481,7 @@ export default function StudentFormPage() {
         <div className="flex flex-col gap-2">
           <span className="text-label text-fg">תגיות</span>
           <div className="flex flex-wrap gap-2">
-            {tagOptions.map((tag) => {
+            {STUDENT_TAGS.map((tag) => {
               const isSelected = form.tags.includes(tag);
               return (
                 <button
@@ -555,7 +531,10 @@ export default function StudentFormPage() {
         onOpenChange={setIsLeaveModalOpen}
         title="יציאה ללא שמירה"
         description="יש שינויים שלא נשמרו. האם לצאת?"
-        footer={leaveFooter}
+        footer="double"
+        confirmLabel="צא"
+        cancelLabel="הישאר בעמוד"
+        onConfirm={confirmLeave}
       />
     </div>
   );

@@ -1,4 +1,4 @@
-import { apiSlice } from './apiSlice'; // כמו ב-invitesApi.ts
+import { apiSlice } from './apiSlice';
 
 export interface StudentFormRecord {
   id: string;
@@ -28,20 +28,15 @@ export interface CheckDuplicateResult {
   parentEmailExists: boolean;
 }
 
+// זמני: עד ש-#32 ימוזג. אחר כך למחוק ולהשתמש ב-useListClassesQuery
 export interface ClassDto {
-  id: string;
-  name: string;
-}
-
-export interface StudentTagDto {
   id: string;
   name: string;
 }
 
 export const studentsApi = apiSlice.injectEndpoints({
   endpoints: (build) => ({
-    // GET /students/{id} שייך ל-S03 לפי החוזה. עד שמתאמים מי מוסיף אותו,
-    // הוא מוגדר כאן. אם S03 מוסיפה אותו קודם - למחוק מכאן ולייבא את שלה.
+    // זמני: GET /students/{id} שייך ל-S03/A08. כש-A08 (#4) ייכנס ל-dev, למחוק מכאן ולהשתמש במשותף.
     getStudent: build.query<StudentFormRecord, string>({
       query: (id) => `/students/${encodeURIComponent(id)}`,
     }),
@@ -62,13 +57,9 @@ export const studentsApi = apiSlice.injectEndpoints({
       query: (params) => ({ url: '/students/check-duplicate', params }),
     }),
 
-    // אם כבר קיימים hooks לכיתות ולתגיות תלמיד במקום אחר - לייבא אותם ולמחוק את שני אלה
+    // זמני: עד ש-#32 ימוזג. אחר כך למחוק ולהשתמש ב-useListClassesQuery
     getClasses: build.query<{ items: ClassDto[] }, void>({
       query: () => '/classes',
-    }),
-
-    getStudentTags: build.query<{ items: StudentTagDto[] }, void>({
-      query: () => '/student-tags',
     }),
   }),
 });
@@ -79,5 +70,4 @@ export const {
   useUpdateStudentMutation,
   useLazyCheckStudentDuplicateQuery,
   useGetClassesQuery,
-  useGetStudentTagsQuery,
 } = studentsApi;
