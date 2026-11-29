@@ -1,0 +1,112 @@
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { Transcript } from '../../api/types';
+import { shared } from '../../mocks/shared';
+import { renderWithProviders } from '../../test/utils';
+import G07Transcripts from './index';
+
+const MANAGEMENT = 'mock.yuval.mizrahi@school.example';
+const PARENT = 'mock.amit.biton@school.example';
+const CLASS_NAME = 'כיתה ח1';
+
+async function choose(label: string, option: string) {
+  await userEvent.click(await screen.findByRole('combobox', { name: label }));
+  await userEvent.click(await screen.findByRole('option', { name: option }));
+}
+
+async function chooseClassAndStudent(studentId: string) {
+  const student = shared.students.find((item) => item.id === studentId);
+  if (!student) throw new Error(`Missing test student: ${studentId}`);
+
+  await choose('כיתה', CLASS_NAME);
+  await choose('תלמיד', `${student.firstName} ${student.lastName}`);
+}
+
+describe('G07 transcripts', () => {
+  it('shows a transcript preview for a selected student', async () => {
+    renderWithProviders(<G07Transcripts />, { token: MANAGEMENT });
+    await chooseClassAndStudent('stu-17');
+
+    expect(await screen.findByText('תעודת הישגים')).toBeInTheDocument();
+    const student = shared.students.find((item) => item.id === 'stu-17')!;
+    expect(await screen.findAllByText(`${student.firstName} ${student.lastName}`)).not.toHaveLength(
+      0,
+    );
+    expect(screen.getByRole('button', { name: 'הדפס תעודה' })).toBeEnabled();
+  });
+
+  it('keeps printing disabled and shows the missing-grades warning', async () => {
+    renderWithProviders(<G07Transcripts />, { token: MANAGEMENT });
+    await chooseClassAndStudent('stu-20');
+
+    expect(await screen.findByText('בדיקות לפני הפקה – ציונים חסרים')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'הדפס תעודה' })).toBeDisabled();
+  });
+
+  it('preserves the missing-grades warning after switching from a loaded class to one student', async () => {
+    renderWithProviders(<G07Transcripts />, { token: MANAGEMENT });
+    await choose('כיתה', CLASS_NAME);
+
+    expect(await screen.findAllByText('תעודת הישגים')).toHaveLength(12);
+    await choose('תלמיד', 'טל מזרחי');
+
+    expect(await screen.findByText('בדיקות לפני הפקה – ציונים חסרים')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'הדפס תעודה' })).toBeDisabled();
+
+    await choose('תלמיד', 'כל תלמידי הכיתה');
+    await waitFor(() => {
+      expect(screen.getAllByText('תעודת הישגים')).toHaveLength(12);
+    });
+  });
+
+  it('loads all students when a class spans multiple API pages', async () => {
+    shared.students.push(
+      ...Array.from({ length: 26 }, (_, index) => ({
+        id: `stu-extra-${index + 1}`,
+        firstName: `Extra${index + 1}`,
+        lastName: 'Student',
+        classId: 'cls-h1',
+        tags: [],
+      })),
+    );
+    renderWithProviders(<G07Transcripts />, { token: MANAGEMENT });
+    await choose('כיתה', CLASS_NAME);
+    await userEvent.click(await screen.findByRole('combobox', { name: 'תלמיד' }));
+
+    expect(await screen.findByRole('option', { name: 'Extra26 Student' })).toBeInTheDocument();
+  });
+
+  it('shows the forbidden state to a user without G07 permission', async () => {
+    renderWithProviders(<G07Transcripts />, { token: PARENT });
+
+    expect(
+      await screen.findByRole('heading', { name: 'אין לך הרשאה לצפות בעמוד זה' }),
+    ).toBeInTheDocument();
+  });
+
+  it('returns a transcript in the OpenAPI contract shape', async () => {
+    const response = await fetch(
+      `${import.meta.env.VITE_API_URL}/reports/transcript/stu-20?term=term-1`,
+      { headers: { Authorization: `Bearer ${MANAGEMENT}` } },
+    );
+    const transcript = (await response.json()) as Transcript;
+
+    expect(response.status).toBe(200);
+    expect(transcript).toMatchObject({
+      id: 'transcript-stu-20-term-1',
+      studentId: 'stu-20',
+      classId: 'cls-h1',
+      termId: 'term-1',
+      version: 1,
+      homeroomNote: null,
+      generatedBy: 'yuval.mizrahi@school.example',
+    });
+    expect(transcript.subjects).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ subjectId: 'sub-math', finalScore: null }),
+      ]),
+    );
+    expect(transcript).not.toHaveProperty('term');
+    expect(transcript.subjects[0]).not.toHaveProperty('finalGrade');
+  });
+});

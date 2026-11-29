@@ -1,26 +1,13 @@
 import { apiSlice } from './apiSlice';
-
-export type SubjectRow = {
-  subjectId: string;
-  subjectName: string;
-  finalGrade: number | null;
-  missingCount: number;
-};
-
-export type TranscriptData = {
-  studentId: string;
-  studentName: string;
-  className: string;
-  term: string;
-  homeroomTeacher: string;
-  subjects: SubjectRow[];
-  missingGrades: { subjectName: string; missingCount: number }[];
-};
+import type { Transcript } from './types';
 
 export const reportsApi = apiSlice.injectEndpoints({
   endpoints: (build) => ({
-    getTranscript: build.query<TranscriptData, { studentId: string; term: string }>({
-      query: ({ studentId, term }) => `/reports/transcript/${studentId}?term=${term}`,
+    getTranscript: build.query<Transcript, { studentId: string; termId: string }>({
+      query: ({ studentId, termId }) => ({
+        url: `/reports/transcript/${studentId}`,
+        params: { term: termId },
+      }),
     }),
   }),
 });

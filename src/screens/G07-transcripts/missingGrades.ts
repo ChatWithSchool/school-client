@@ -1,4 +1,4 @@
-import type { SubjectRow } from '../../api/reportsApi';
+import type { TranscriptSubject } from '../../api/types';
 
 export function missingGradeLabel(subjectName: string, missingCount: number) {
   if (missingCount === 0) return `${subjectName} – לא הוזנו ציונים`;
@@ -6,10 +6,13 @@ export function missingGradeLabel(subjectName: string, missingCount: number) {
   return `${subjectName} – ${missingCount} ציונים חסרים`;
 }
 
-export function getMissingGrades(subjects: SubjectRow[]) {
+export function getMissingGrades(subjects: TranscriptSubject[]) {
   return subjects
-    .filter((subject) => subject.missingCount > 0 || subject.finalGrade === null)
-    .map(({ subjectName, missingCount }) => ({ subjectName, missingCount }));
+    .map((subject) => ({
+      subjectName: subject.subjectName ?? subject.subjectId,
+      missingCount: subject.missingCount ?? (subject.finalScore === null ? 1 : 0),
+    }))
+    .filter((subject) => subject.missingCount > 0);
 }
 
 export function getTranscriptSelectionMode(classId: string, studentId: string) {

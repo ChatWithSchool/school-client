@@ -138,6 +138,29 @@ export type GradeFeedback = {
   createdAt: string;
 };
 
+export type TranscriptSubject = {
+  subjectId: string;
+  finalScore: number | null;
+  /** Display-only mock field; not part of the Transcript contract. */
+  subjectName?: string;
+  /** Display-only mock field; not part of the Transcript contract. */
+  missingCount?: number;
+};
+
+export type Transcript = {
+  id: string;
+  studentId: string;
+  classId: string;
+  termId: string;
+  version: number;
+  subjects: TranscriptSubject[];
+  homeroomNote: string | null;
+  generatedBy: string;
+  createdAt: string;
+  /** Display-only mock field; not part of the Transcript contract. */
+  homeroomTeacher?: string;
+};
+
 export type AttendanceRecord = {
   id: string;
   classId: string;
