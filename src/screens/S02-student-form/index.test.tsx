@@ -18,21 +18,22 @@ describe('S02 student form', () => {
 
   it('shows required-field errors when saving an empty form', async () => {
     open();
-    await screen.findByRole('heading', { name: 'תלמיד חדש' });
+    // מחכים שהטופס ייטען (הכותרת מופיעה כבר בזמן הטעינה)
+    const saveButton = await screen.findByRole('button', { name: 'שמור' });
 
-    await userEvent.click(screen.getByRole('button', { name: 'שמור' }));
+    await userEvent.click(saveButton);
 
     const errors = await screen.findAllByText('שדה חובה');
     expect(errors.length).toBeGreaterThan(0);
-    expect(screen.getByRole('heading', { name: 'תלמיד חדש' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'שמור' })).toBeInTheDocument();
   });
 
   it('shows an error when the national id already exists', async () => {
     open();
-    await screen.findByRole('heading', { name: 'תלמיד חדש' });
-
     // 123456782 שייך לתלמיד שכבר קיים במוק (studentForm.ts)
-    await userEvent.type(screen.getByLabelText(/תעודת זהות/), '123456782');
+    const idField = await screen.findByLabelText(/תעודת זהות/);
+
+    await userEvent.type(idField, '123456782');
     await userEvent.tab();
 
     expect(
