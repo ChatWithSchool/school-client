@@ -103,6 +103,20 @@ export const sharedHandlers = [
     return HttpResponse.json(listOf(shared.grades.filter((g) => g.assessmentId === params.id)));
   }),
 
+  // the student card (S03): the linked parents (guardians) come with it
+  http.get('*/api/students/:id', ({ params, request }) => {
+    const denied = unauthenticated(request);
+    if (denied) return denied;
+
+    const student = shared.students.find((s) => s.id === params.id);
+
+    if (!student) {
+      return err(404, 'NOT_FOUND', 'התלמיד לא נמצא');
+    }
+
+    return HttpResponse.json(student);
+  }),
+
   // the tags are the labels in Student.tags, so the list is of strings
   http.get('*/api/students/:id/tags', ({ params, request }) => {
     const denied = unauthenticated(request);
