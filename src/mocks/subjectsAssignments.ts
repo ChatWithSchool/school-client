@@ -17,7 +17,7 @@ export const subjectsAssignmentsHandlers = [
   }),
 
   http.get('*/api/classes', ({ request }) => {
-    const auth = authz(request, 'I06', 'read');
+    const auth = authz(request, 'S04', 'read');
     if (auth.res) return auth.res;
     return HttpResponse.json(pageOf(CLASSES));
   }),
