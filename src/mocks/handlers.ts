@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import type { Announcement } from '../api/types';
 import { assessmentHandlers } from './assessments';
+import { staffImportHandlers } from './staffImport';
 import {
   DEMO_PASSWORD,
   USERS,
@@ -164,4 +165,5 @@ export const handlers = [
   ...sharedHandlers,
   ...teachingHandlers,
   ...assessmentHandlers,
+  ...staffImportHandlers,
 ];
