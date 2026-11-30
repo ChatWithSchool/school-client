@@ -20,7 +20,9 @@ import {
   TextField,
   useToast,
 } from '../../components/ui';
-import { canWrite, usePermission } from '../../features/auth/usePermission';
+import { useGetMeQuery } from '../../api/authApi';
+import { useAppSelector } from '../../app/hooks';
+import { canWrite } from '../../features/auth/usePermission';
 
 // The linked parents load from the student card (GET /students/{id}); link and unlink are
 // POST and DELETE /students/{id}/guardians.
@@ -36,11 +38,17 @@ const isInvited = (g: GuardianDto) => !g.userId || g.userId.startsWith(INVITE_PR
 const keyOf = (g: GuardianDto) => g.userId ?? g.email ?? g.name;
 
 export default function Screen() {
-  const level = usePermission('A08');
+  const token = useAppSelector((state) => state.auth.token);
+  const { data: me, isLoading: isPermissionLoading } = useGetMeQuery(undefined, {
+    skip: !token,
+  });
+  const level = me?.permissions.A08;
   const toast = useToast();
   const editable = canWrite(level);
 
-  const { data, isLoading, isError, refetch } = useGetStudentGuardiansQuery(STUDENT_ID);
+  const { data, isLoading, isError, refetch } = useGetStudentGuardiansQuery(STUDENT_ID, {
+    skip: !level,
+  });
   const [linkGuardian, { isLoading: linking, error: linkError, reset: resetLink }] =
     useLinkGuardianMutation();
   const [unlinkGuardian] = useUnlinkGuardianMutation();
@@ -54,6 +62,7 @@ export default function Screen() {
   const guardians = data?.guardians ?? [];
   const serverFields = fieldErrors(linkError);
 
+  if (isPermissionLoading) return <LoadingSkeleton rows={4} />;
   if (!level) return <ForbiddenState />;
 
   function resetForm() {
