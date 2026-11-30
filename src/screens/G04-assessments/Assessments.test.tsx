@@ -1,6 +1,9 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { Route, Routes, useLocation } from 'react-router-dom';
+import type { Assessment } from '../../api/types';
+import { server } from '../../mocks/server';
 import { shared } from '../../mocks/shared';
 import { renderWithProviders } from '../../test/utils';
 import Assessments from '.';
@@ -103,6 +106,38 @@ describe('G04 assessments', () => {
     setup(MANAGER);
     expect(await screen.findByText('מבחן בשברים')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'יצירת חדש' })).not.toBeInTheDocument();
+  });
+
+  it('reads every page of a real server before adding up the weights', async () => {
+    // as the server answers: 40 classes, 20 + 30 + 50 each, newest first (the exams on page 1)
+    const all: Assessment[] = [50, 30, 20].flatMap((weight, k) =>
+      Array.from({ length: 40 }, (_, i) => ({
+        id: `p-${k}-${i}`,
+        title: `מבחן ${k}-${i}`,
+        type: 'exam' as const,
+        classId: `c-${i}`,
+        groupId: null,
+        subjectId: 's-1',
+        teacherId: 't-1',
+        termId: null,
+        date: null,
+        weight,
+        gradedCount: 0,
+      })),
+    );
+    server.use(
+      http.get('*/api/assessments', ({ request }) => {
+        const url = new URL(request.url);
+        const page = Number(url.searchParams.get('page') ?? 1);
+        const size = Number(url.searchParams.get('size') ?? 25);
+        const items = all.slice((page - 1) * size, page * size);
+        return HttpResponse.json({ items, total: all.length, page, size });
+      }),
+    );
+    setup(MANAGER);
+    // the last assessment is on page 2
+    expect(await screen.findByText('מבחן 2-39')).toBeInTheDocument();
+    expect(screen.queryByText('סכום המשקלים צריך להיות 100%')).not.toBeInTheDocument();
   });
 
   it('shows "no permission" to a role without the screen', async () => {

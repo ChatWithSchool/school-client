@@ -117,9 +117,11 @@ export default function Assessments() {
   const writable = canWrite(level) && level === 'scoped';
   const studentsOf = (classId: string) => cards.find((c) => c.classId === classId)?.studentCount;
 
-  // the weights of each class and subject must add up to 100 (before the report cards)
+  // the weights of each class and subject must add up to 100 (before the report cards);
+  // only over the whole list: a sum over part of it would warn about a class that is fine
+  const complete = data !== undefined && data.items.length >= data.total;
   const sums = new Map<string, { classId: string; subjectId: string; total: number }>();
-  for (const a of rows ?? []) {
+  for (const a of complete ? (rows ?? []) : []) {
     const key = `${a.classId}|${a.subjectId}`;
     const s = sums.get(key) ?? { classId: a.classId, subjectId: a.subjectId, total: 0 };
     s.total += a.weight ?? 0;
