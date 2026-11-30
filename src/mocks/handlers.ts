@@ -14,7 +14,9 @@ import {
 import { authz, err, userOf } from './http';
 import { inviteHandlers } from './invites';
 import { landingFor, permissionsFor } from './permissions';
+import { gradeHandlers } from './grades';
 import { joinInviteHandlers } from './joinInvite';
+import { shared } from './shared';
 import { sharedHandlers } from './shared/handlers';
 import { studentFormHandlers } from './studentForm';
 import { teachingHandlers } from './teaching';
@@ -42,6 +44,14 @@ const MOCK_TERMS = [
   { id: 't2', name: "מחצית ב'", startDate: '2027-02-01', endDate: '2027-06-30', status: 'open' },
 ];
 
+/** Parents who already have an account. Any other email is an invitation (a temporary userId). */
+const EXISTING_PARENTS: Record<string, { userId: string; name: string }> = {
+  'amit.biton@school.example': {
+    userId: 'usr-amit-biton',
+    name: 'עמית ביטון',
+  },
+};
+
 export const handlers = [
   ...joinInviteHandlers,
   http.get('*/api/institutions/:id', ({ request }) => {
@@ -54,6 +64,69 @@ export const handlers = [
     const user = userOf(request);
     if (!user) return err(401, 'UNAUTHENTICATED', 'נדרשת התחברות');
     return HttpResponse.json({ items: MOCK_TERMS });
+  }),
+
+  // A08: link a parent to a student.
+  http.post('*/api/students/:id/guardians', async ({ params, request }) => {
+    const a = authz(request, 'A08', 'write');
+    if (a.res) return a.res;
+
+    const student = shared.students.find((s) => s.id === params.id);
+    if (!student) return err(404, 'NOT_FOUND', 'התלמיד לא נמצא');
+
+    const body = (await request.json()) as {
+      email?: string;
+      relation?: string;
+    };
+
+    const email = body.email?.trim().toLowerCase() ?? '';
+    const details: { field: string; message: string }[] = [];
+
+    if (!email) {
+      details.push({ field: 'email', message: 'חובה למלא אימייל' });
+    } else if (student.guardians.some((g) => g.email?.toLowerCase() === email)) {
+      details.push({
+        field: 'email',
+        message: 'ההורה עם האימייל הזה כבר מקושר לתלמיד',
+      });
+    }
+
+    if (details.length) {
+      return err(400, 'VALIDATION_ERROR', 'הנתונים שנשלחו אינם תקינים', details);
+    }
+
+    const account = EXISTING_PARENTS[email];
+
+    const guardian = {
+      name: account?.name ?? email,
+      relation: body.relation,
+      email,
+      userId: account?.userId ?? `invite-${email}`,
+    };
+
+    student.guardians.push(guardian);
+
+    return HttpResponse.json({ id: guardian.userId }, { status: 201 });
+  }),
+
+  // A08: unlink a parent from a student.
+  http.delete('*/api/students/:id/guardians/:gid', ({ params, request }) => {
+    const a = authz(request, 'A08', 'write');
+    if (a.res) return a.res;
+
+    const student = shared.students.find((s) => s.id === params.id);
+    if (!student) return err(404, 'NOT_FOUND', 'התלמיד לא נמצא');
+
+    const gid = decodeURIComponent(String(params.gid));
+    const index = student.guardians.findIndex((g) => g.userId === gid);
+
+    if (index === -1) {
+      return err(404, 'NOT_FOUND', 'הקישור לא נמצא');
+    }
+
+    student.guardians.splice(index, 1);
+
+    return new HttpResponse(null, { status: 204 });
   }),
 
   http.post('*/api/auth/login', async ({ request }) => {
@@ -169,4 +242,5 @@ export const handlers = [
   ...sharedHandlers,
   ...teachingHandlers,
   ...assessmentHandlers,
+  ...gradeHandlers,
 ];
