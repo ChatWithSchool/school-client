@@ -1,87 +1,36 @@
 import { http, HttpResponse } from 'msw';
-import type { StudentFormPayload, StudentFormRecord } from '../api/studentsApi';
+import type { StudentFormPayload } from '../api/studentsApi';
 import { authz, err } from './http';
+import { CLASS_ID, shared } from './shared';
+import type { MockStudent } from './shared';
 
-const studentsStore: Record<string, StudentFormRecord> = {
-  '1': {
-    id: '1',
-    firstName: 'נועם',
-    lastName: 'ביטון',
-    nationalId: '123456782',
-    birthDate: '2012-01-01',
-    className: 'ח1',
-    phone: '050-000-0000',
-    phoneExtra: '',
-    parentEmail: 'amit.biton@example.com',
-    address: '',
-    notes: '',
-    tags: ['חדש'],
-  },
-  '2': {
-    id: '2',
-    firstName: 'יובל',
-    lastName: 'קליין',
-    nationalId: '234567891',
-    birthDate: '2012-04-05',
-    className: 'ח1',
-    phone: '050-000-0001',
-    phoneExtra: '',
-    parentEmail: '',
-    address: '',
-    notes: '',
-    tags: [],
-  },
-  '3': {
-    id: '3',
-    firstName: 'עדי',
-    lastName: 'פרץ',
-    nationalId: '345678912',
-    birthDate: '2011-07-12',
-    className: 'ח2',
-    phone: '050-000-0002',
-    phoneExtra: '',
-    parentEmail: '',
-    address: '',
-    notes: '',
-    tags: ['מעקב'],
-  },
-  '4': {
-    id: '4',
-    firstName: 'מיה',
-    lastName: 'לוי',
-    nationalId: '987654321',
-    birthDate: '2012-09-20',
-    className: 'ז1',
-    phone: '050-000-0003',
-    phoneExtra: '',
-    parentEmail: '',
-    address: '',
-    notes: '',
-    tags: [],
-  },
-};
+// GET /students/:id נמצא ב-shared/handlers.ts. כאן רק הכתיבה של S02 ו-check-duplicate,
+// והם משנים את shared.students כדי שה-GET המשותף יראה את השינוי.
 
 function nationalIdTaken(nationalId: string, excludeId?: string | null): boolean {
-  return Object.values(studentsStore).some(
-    (s) => s.id !== excludeId && s.nationalId === nationalId.trim(),
-  );
+  return shared.students.some((s) => s.id !== excludeId && s.nationalId === nationalId.trim());
 }
 
 function parentEmailTaken(email: string, excludeId?: string | null): boolean {
   const normalized = email.trim().toLowerCase();
-  return Object.values(studentsStore).some(
-    (s) => s.id !== excludeId && s.parentEmail && s.parentEmail.toLowerCase() === normalized,
+  return shared.students.some(
+    (s) =>
+      s.id !== excludeId && s.guardians.some((g) => g.email?.toLowerCase() === normalized),
   );
 }
 
-// ולידציה בצד "שרת": שדות חובה + כפילות ת"ז
+// ולידציה בצד "שרת": שדות חובה, כיתה קיימת, כפילות ת"ז
 function validateBody(body: Partial<StudentFormPayload>, selfId?: string) {
   const details: { field: string; message: string }[] = [];
   if (!body.firstName?.trim()) details.push({ field: 'firstName', message: 'שדה חובה' });
   if (!body.lastName?.trim()) details.push({ field: 'lastName', message: 'שדה חובה' });
   if (!body.nationalId?.trim()) details.push({ field: 'nationalId', message: 'שדה חובה' });
   if (!body.birthDate) details.push({ field: 'birthDate', message: 'שדה חובה' });
-  if (!body.className) details.push({ field: 'className', message: 'שדה חובה' });
+  if (!body.className) {
+    details.push({ field: 'className', message: 'שדה חובה' });
+  } else if (!CLASS_ID[body.className]) {
+    details.push({ field: 'className', message: 'כיתה לא קיימת' });
+  }
   if (!body.phone?.trim()) details.push({ field: 'phone', message: 'שדה חובה' });
   if (details.length) return err(400, 'VALIDATION_ERROR', 'הנתונים שנשלחו אינם תקינים', details);
 
@@ -91,8 +40,33 @@ function validateBody(body: Partial<StudentFormPayload>, selfId?: string) {
   return null;
 }
 
+// ממיר את שדות הטופס לרשומת Student של החוזה
+function toMockStudent(id: string, body: StudentFormPayload, previous?: MockStudent): MockStudent {
+  const [firstGuardian, ...otherGuardians] = previous?.guardians ?? [];
+  return {
+    id,
+    firstName: body.firstName.trim(),
+    lastName: body.lastName.trim(),
+    classId: CLASS_ID[body.className],
+    nationalId: body.nationalId.trim(),
+    birthDate: body.birthDate,
+    address: body.address.trim() || undefined,
+    notes: body.notes.trim() || undefined,
+    status: previous?.status ?? 'active',
+    tags: body.tags,
+    guardians: [
+      {
+        ...(firstGuardian ?? { name: 'הורה' }),
+        phone: body.phone.trim(),
+        email: body.parentEmail.trim() || undefined,
+      },
+      ...otherGuardians,
+    ],
+  };
+}
+
 export const studentFormHandlers = [
-  // חשוב: check-duplicate חייב להיות לפני :id, אחרת "check-duplicate" ייתפס כ-id
+  // חשוב: check-duplicate חייב להיות לפני ה-GET המשותף של :id
   http.get('*/api/students/check-duplicate', ({ request }) => {
     const a = authz(request, 'S02', 'write');
     if (a.res) return a.res;
@@ -106,15 +80,6 @@ export const studentFormHandlers = [
     });
   }),
 
-  // זמני: GET /students/{id} שייך ל-S03. למחוק כשמתואם מי מוסיף אותו.
-  http.get('*/api/students/:id', ({ params, request }) => {
-    const a = authz(request, 'S02', 'write');
-    if (a.res) return a.res;
-    const student = studentsStore[String(params.id ?? '')];
-    if (!student) return err(404, 'NOT_FOUND', 'תלמיד לא נמצא');
-    return HttpResponse.json(student);
-  }),
-
   http.post('*/api/students', async ({ request }) => {
     const a = authz(request, 'S02', 'write');
     if (a.res) return a.res;
@@ -122,9 +87,8 @@ export const studentFormHandlers = [
     const invalid = validateBody(body);
     if (invalid) return invalid;
 
-    const id = String(Date.now());
-    const created: StudentFormRecord = { id, ...body };
-    studentsStore[id] = created;
+    const created = toMockStudent(`stu-${Date.now()}`, body);
+    shared.students.push(created);
     return HttpResponse.json(created, { status: 201 });
   }),
 
@@ -132,14 +96,15 @@ export const studentFormHandlers = [
     const a = authz(request, 'S02', 'write');
     if (a.res) return a.res;
     const id = String(params.id ?? '');
-    if (!studentsStore[id]) return err(404, 'NOT_FOUND', 'תלמיד לא נמצא');
+    const index = shared.students.findIndex((s) => s.id === id);
+    if (index === -1) return err(404, 'NOT_FOUND', 'התלמיד לא נמצא');
 
     const body = (await request.json()) as StudentFormPayload;
     const invalid = validateBody(body, id);
     if (invalid) return invalid;
 
-    const updated: StudentFormRecord = { id, ...body };
-    studentsStore[id] = updated;
+    const updated = toMockStudent(id, body, shared.students[index]);
+    shared.students[index] = updated;
     return HttpResponse.json(updated);
   }),
 ];

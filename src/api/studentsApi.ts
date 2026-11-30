@@ -1,7 +1,31 @@
 import { apiSlice } from './apiSlice';
 
-export interface StudentFormRecord {
+/** הורה מקושר, כמו Student.guardians בחוזה */
+export interface StudentGuardian {
+  name: string;
+  relation?: string;
+  phone?: string;
+  email?: string;
+  userId?: string;
+}
+
+/** Student מהחוזה, כפי שמחזיר ה-GET המשותף של /students/{id} */
+export interface Student {
   id: string;
+  firstName: string;
+  lastName: string;
+  classId: string;
+  nationalId: string;
+  birthDate?: string;
+  address?: string;
+  notes?: string;
+  status: 'active' | 'inactive';
+  tags: string[];
+  guardians: StudentGuardian[];
+}
+
+/** מה שהטופס שולח ב-POST וב-PUT */
+export interface StudentFormPayload {
   firstName: string;
   lastName: string;
   nationalId: string;
@@ -14,8 +38,6 @@ export interface StudentFormRecord {
   notes: string;
   tags: string[];
 }
-
-export type StudentFormPayload = Omit<StudentFormRecord, 'id'>;
 
 export interface CheckDuplicateParams {
   nationalId?: string;
@@ -36,16 +58,16 @@ export interface ClassDto {
 
 export const studentsApi = apiSlice.injectEndpoints({
   endpoints: (build) => ({
-    // זמני: GET /students/{id} שייך ל-S03/A08. כש-A08 (#4) ייכנס ל-dev, למחוק מכאן ולהשתמש במשותף.
-    getStudent: build.query<StudentFormRecord, string>({
+    // GET /students/{id}: עונה ה-handler המשותף (shared/handlers.ts)
+    getStudent: build.query<Student, string>({
       query: (id) => `/students/${encodeURIComponent(id)}`,
     }),
 
-    createStudent: build.mutation<StudentFormRecord, StudentFormPayload>({
+    createStudent: build.mutation<Student, StudentFormPayload>({
       query: (body) => ({ url: '/students', method: 'POST', body }),
     }),
 
-    updateStudent: build.mutation<StudentFormRecord, { id: string; body: StudentFormPayload }>({
+    updateStudent: build.mutation<Student, { id: string; body: StudentFormPayload }>({
       query: ({ id, body }) => ({
         url: `/students/${encodeURIComponent(id)}`,
         method: 'PUT',

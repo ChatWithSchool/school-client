@@ -22,7 +22,11 @@ import {
   useLazyCheckStudentDuplicateQuery,
   useUpdateStudentMutation,
 } from '../../api/studentsApi';
-import type { CheckDuplicateParams, CheckDuplicateResult } from '../../api/studentsApi';
+import type {
+  CheckDuplicateParams,
+  CheckDuplicateResult,
+  Student,
+} from '../../api/studentsApi';
 
 export interface FormData {
   firstName: string;
@@ -64,7 +68,7 @@ const EMPTY_FORM: FormData = {
 };
 
 // זמני: GET /student-tags לא קיים בחוזה. רשימה קבועה עד שיוגדר endpoint.
-const STUDENT_TAGS = ['חדש', 'מעקב'];
+const STUDENT_TAGS = ['חדש', 'מעקב', 'תגבור קריאה'];
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_REGEX = /^0\d{1,2}-?\d{3}-?\d{4}$/;
@@ -104,6 +108,24 @@ function parseDateInput(isoDate: string): Date | null {
   const [year, month, day] = isoDate.split('-').map(Number);
   if (!year || !month || !day) return null;
   return new Date(year, month - 1, day);
+}
+
+// ממפה את Student מהחוזה לשדות של הטופס
+function toFormData(student: Student, classes: { id: string; name: string }[]): FormData {
+  const guardian = student.guardians[0];
+  return {
+    firstName: student.firstName,
+    lastName: student.lastName,
+    nationalId: student.nationalId,
+    birthDate: parseDateInput(student.birthDate ?? ''),
+    className: classes.find((c) => c.id === student.classId)?.name ?? '',
+    phone: guardian?.phone ?? '',
+    phoneExtra: '',
+    parentEmail: guardian?.email ?? '',
+    address: student.address ?? '',
+    notes: student.notes ?? '',
+    tags: student.tags ?? [],
+  };
 }
 
 // מחלץ את הודעת השגיאה מתשובת השרת (RTK Query) או מחזיר הודעת ברירת מחדל
@@ -149,7 +171,9 @@ export default function StudentFormPage() {
     refetchOnMountOrArgChange: true,
   });
   // זמני: אחרי #32 להחליף ב-useListClassesQuery
-  const { data: classesData } = useGetClassesQuery(undefined, { skip: !hasWriteAccess });
+  const { data: classesData, isLoading: isClassesLoading } = useGetClassesQuery(undefined, {
+    skip: !hasWriteAccess,
+  });
   const [checkDuplicate] = useLazyCheckStudentDuplicateQuery();
   const [createStudent, { isLoading: isCreating }] = useCreateStudentMutation();
   const [updateStudent, { isLoading: isUpdating }] = useUpdateStudentMutation();
@@ -167,25 +191,13 @@ export default function StudentFormPage() {
     ? getErrorMessage(studentError, 'שגיאה בטעינת נתוני התלמיד')
     : null;
 
-  // מילוי הטופס פעם אחת כשנתוני התלמיד מגיעים (מצב עריכה)
+  // מילוי הטופס פעם אחת כשנתוני התלמיד והכיתות מגיעים (מצב עריכה)
   useEffect(() => {
-    if (!student || hydratedId === student.id) return;
-    setForm({
-      firstName: student.firstName,
-      lastName: student.lastName,
-      nationalId: student.nationalId,
-      birthDate: parseDateInput(student.birthDate),
-      className: student.className,
-      phone: student.phone,
-      phoneExtra: student.phoneExtra,
-      parentEmail: student.parentEmail,
-      address: student.address,
-      notes: student.notes,
-      tags: student.tags ?? [],
-    });
+    if (!student || isClassesLoading || hydratedId === student.id) return;
+    setForm(toFormData(student, classesData?.items ?? []));
     setIsDirty(false);
     setHydratedId(student.id);
-  }, [student, hydratedId]);
+  }, [student, classesData, isClassesLoading, hydratedId]);
 
   // אזהרה בסגירת טאב / רענון כשיש שינויים שלא נשמרו
   useEffect(() => {

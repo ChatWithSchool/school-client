@@ -2,6 +2,7 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '../../mocks/server';
+import { shared } from '../../mocks/shared';
 import { renderWithProviders } from '../../test/utils';
 import StudentFormPage from '.';
 
@@ -30,10 +31,10 @@ describe('S02 student form', () => {
 
   it('shows an error when the national id already exists', async () => {
     open();
-    // 123456782 שייך לתלמיד שכבר קיים במוק (studentForm.ts)
     const idField = await screen.findByLabelText(/תעודת זהות/);
 
-    await userEvent.type(idField, '123456782');
+    // ת"ז של תלמיד שכבר קיים ברשימה המשותפת
+    await userEvent.type(idField, shared.students[0].nationalId);
     await userEvent.tab();
 
     expect(
