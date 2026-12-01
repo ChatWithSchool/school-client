@@ -70,8 +70,8 @@ props ודוגמאות לכל רכיב: מדריך הרכיבים המשותפי
 ## API
 
 - `GET /roles`
-- `POST /roles`
-- `PUT /roles/{id}/permissions`
+- `POST /roles` (נדחה מגרסה 1)
+- `PUT /roles/{id}/permissions` (נדחה מגרסה 1)
 - `GET /settings/visibility`
   החוזה המלא ב-`openapi/openapi.yaml`.
 
