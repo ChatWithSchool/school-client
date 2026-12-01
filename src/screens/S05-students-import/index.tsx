@@ -28,6 +28,7 @@ import {
   MAX_CSV_LENGTH,
   TEMPLATE_CSV,
   errorReportCsv,
+  readFileText,
   readStudentRows,
   type CsvStudentRow,
 } from './csv';
@@ -150,8 +151,8 @@ export default function StudentsImport() {
     }
     setReading(file.name);
     try {
-      // file.text() reads the file without blocking the page; the table shows one page at a time
-      const csv = await file.text();
+      // the file is read without blocking the page; the table shows one page at a time
+      const csv = await readFileText(file);
       const { rows, missing } = readStudentRows(csv);
       if (missing.length) {
         setFileError(`חסרות עמודות בקובץ: ${missing.join(', ')}. הורידו את התבנית ונסו שוב.`);

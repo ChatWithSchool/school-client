@@ -23,6 +23,19 @@ export type CsvStudentRow = { row: number } & Record<ColumnKey, string>;
 /** The template the user downloads: the header and one example row. */
 export const TEMPLATE_CSV = `${COLUMNS.map((c) => c.he).join(',')}\nנועה,כהן,123456782,ז1,2013-04-12\n`;
 
+/**
+ * Reads a file as UTF-8 text without blocking the page. FileReader rather than file.text(), since
+ * it works in every browser and in the tests (jsdom has no Blob.text()).
+ */
+export function readFileText(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ''));
+    reader.onerror = () => reject(reader.error ?? new Error('הקובץ לא נקרא'));
+    reader.readAsText(file, 'utf-8');
+  });
+}
+
 /** Splits CSV text into rows of cells. Handles quoted cells ("a, b" and "" for a quote) and CRLF. */
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
