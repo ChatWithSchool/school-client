@@ -68,6 +68,8 @@ props ודוגמאות לכל רכיב: מדריך הרכיבים המשותפי
 
 - `GET /events?from=&to=`
 - `POST /events`
+- `PUT /events/{id}`
+- `DELETE /events/{id}`
   החוזה המלא ב-`openapi/openapi.yaml`.
 
 ## אוספים (Mongoose)
