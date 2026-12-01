@@ -1,13 +1,7 @@
 import { apiSlice } from './apiSlice';
 
 export type RoleKey =
-  | 'management'
-  | 'coordinator'
-  | 'secretary'
-  | 'homeroom'
-  | 'teacher'
-  | 'parent'
-  | 'student';
+  'management' | 'coordinator' | 'secretary' | 'homeroom' | 'teacher' | 'parent' | 'student';
 
 export type AccessLevel = 'full' | 'scoped' | 'read';
 

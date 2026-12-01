@@ -1,6 +1,6 @@
 import { useGetMyPermissionsQuery, type AccessLevel } from '../../api/permissionsApi';
 import { errorMessage } from '../../api/errors';
-import { Table } from '../../components/ui';
+import { PageHeader, Table } from '../../components/ui';
 import { EmptyState, ErrorState, ForbiddenState } from '../../components/StateViews';
 import { badge, card, cx, text } from '../../styles/recipes';
 
@@ -23,7 +23,7 @@ export default function MyPermissionsScreen() {
 
   return (
     <div className="space-y-6">
-      <h1 className={text.h1}>ההרשאות שלי</h1>
+      <PageHeader title="ההרשאות שלי" />
 
       {isError && <ErrorState message={errorMessage(error)} onRetry={refetch} />}
 
