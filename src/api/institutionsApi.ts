@@ -1,22 +1,22 @@
 import { apiSlice } from './apiSlice';
 
-export type CreateInstitutionInput = {
+/** שכבה אחת בגוף של POST /institutions/{id}/structure (openapi.yaml) */
+export type GradeLevelInput = {
+  /** ערך השכבה בלי גרש: "ז", "יא" */
   name: string;
-  type: string;
-  year?: string;
+  /** המיקום ברשימת השכבות של סוג המוסד, החל מ-1 */
+  order: number;
+  classCount: number;
+  /** שמות כיתות ערוכים. אם חסר, השרת יוצר ז1, ז2... */
+  classNames?: string[];
 };
 
 export type CreateInstitutionStructureInput = {
-  levels: string[];
-  classesPerLevel: number;
-  year: string;
+  gradeLevels: GradeLevelInput[];
 };
 
 export const institutionsApi = apiSlice.injectEndpoints({
   endpoints: (build) => ({
-    createInstitution: build.mutation<{ id: string }, CreateInstitutionInput>({
-      query: (body) => ({ url: '/institutions', method: 'POST', body }),
-    }),
     createInstitutionStructure: build.mutation<
       { id: string },
       { institutionId: string; body: CreateInstitutionStructureInput }
@@ -30,5 +30,4 @@ export const institutionsApi = apiSlice.injectEndpoints({
   }),
 });
 
-export const { useCreateInstitutionMutation, useCreateInstitutionStructureMutation } =
-  institutionsApi;
+export const { useCreateInstitutionStructureMutation } = institutionsApi;

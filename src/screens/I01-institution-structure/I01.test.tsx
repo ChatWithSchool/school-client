@@ -245,42 +245,59 @@ describe('I01 institution structure wizard', () => {
     expect(screen.getByRole('textbox', { name: /שם המוסד/ })).toHaveValue('תל-אביב');
   });
 
-  it('creates the institution and its structure, then shows a success message', async () => {
+  it('sends the structure of the current institution in the contract shape, then shows success', async () => {
     const user = userEvent.setup();
-    const institutionBodies: unknown[] = [];
-    const structureBodies: unknown[] = [];
+    const requests: { id: unknown; body: unknown }[] = [];
+    let institutionCalls = 0;
 
     server.use(
-      http.post('*/institutions', async ({ request }) => {
-        institutionBodies.push(await request.json());
-        return HttpResponse.json({ id: 'inst-1' }, { status: 201 });
+      // POST /institutions נדחה מגרסה 1: האשף לא אמור לקרוא לו
+      http.post('*/institutions', () => {
+        institutionCalls += 1;
+        return HttpResponse.json({ id: 'other' }, { status: 201 });
       }),
       http.post('*/institutions/:id/structure', async ({ request, params }) => {
-        structureBodies.push({ id: params.id, body: await request.json() });
-        return HttpResponse.json({ ok: true }, { status: 201 });
+        requests.push({ id: params.id, body: await request.clone().json() });
+        // בלי תשובה: הבקשה ממשיכה ל-handler של ה-mock, שבודק את הגוף מול החוזה
+        return undefined;
       }),
     );
 
     await renderScreen();
 
-    await goToConfirm(user);
+    await fillValidForm(user);
+    // נבחרות בסדר הפוך: order לפי סדר השכבות של סוג המוסד, ולא לפי סדר הבחירה
+    await chooseLevels(user, ["ב'"]);
+    await user.click(screen.getByRole('button', { name: /המשך/ }));
     await user.click(screen.getByRole('button', { name: 'אישור' }));
 
-    expect(await screen.findByText('המוסד נוצר בהצלחה.')).toBeInTheDocument();
-    expect(institutionBodies).toEqual([
-      expect.objectContaining({ name: 'תל-אביב', type: 'elementary' }),
-    ]);
-    expect(structureBodies).toEqual([
+    expect(await screen.findByText('מבנה המוסד נשמר בהצלחה.')).toBeInTheDocument();
+    expect(institutionCalls).toBe(0);
+    expect(requests).toEqual([
       {
         id: 'inst-1',
-        body: expect.objectContaining({ levels: ['ז'], classesPerLevel: 2 }),
+        body: {
+          gradeLevels: [
+            { name: 'ב', order: 2, classCount: 2 },
+            { name: 'ז', order: 7, classCount: 2 },
+          ],
+        },
       },
     ]);
   });
 
-  it('shows an error and allows retry when creating the institution fails', async () => {
+  it('shows an error and allows retry when saving the structure fails', async () => {
     const user = userEvent.setup();
-    server.use(http.post('*/institutions', () => new HttpResponse(null, { status: 500 })));
+    let calls = 0;
+
+    server.use(
+      http.post('*/institutions/:id/structure', () => {
+        calls += 1;
+        return calls === 1
+          ? new HttpResponse(null, { status: 500 })
+          : HttpResponse.json({ id: 'inst-1' }, { status: 201 });
+      }),
+    );
 
     await renderScreen();
 
@@ -289,37 +306,11 @@ describe('I01 institution structure wizard', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('אירעה שגיאה בשמירה');
     expect(screen.getByRole('button', { name: 'אישור' })).toBeEnabled();
-  });
-
-  it('does not create a second institution when retrying after the structure failed', async () => {
-    const user = userEvent.setup();
-    let institutionCalls = 0;
-    let structureCalls = 0;
-
-    server.use(
-      http.post('*/institutions', () => {
-        institutionCalls += 1;
-        return HttpResponse.json({ id: 'inst-1' }, { status: 201 });
-      }),
-      http.post('*/institutions/:id/structure', () => {
-        structureCalls += 1;
-        return structureCalls === 1
-          ? new HttpResponse(null, { status: 500 })
-          : HttpResponse.json({ ok: true }, { status: 201 });
-      }),
-    );
-
-    await renderScreen();
-
-    await goToConfirm(user);
-    await user.click(screen.getByRole('button', { name: 'אישור' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('אירעה שגיאה בשמירה');
 
     await user.click(screen.getByRole('button', { name: 'אישור' }));
 
-    expect(await screen.findByText('המוסד נוצר בהצלחה.')).toBeInTheDocument();
-    expect(institutionCalls).toBe(1);
-    expect(structureCalls).toBe(2);
+    expect(await screen.findByText('מבנה המוסד נשמר בהצלחה.')).toBeInTheDocument();
+    expect(calls).toBe(2);
   });
 
   it('shows the forbidden state and no form for a user without write permission', async () => {

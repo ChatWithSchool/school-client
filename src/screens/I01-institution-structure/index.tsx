@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useGetMeQuery } from '../../api/authApi';
 import {
-  useCreateInstitutionMutation,
   useCreateInstitutionStructureMutation,
+  type GradeLevelInput,
 } from '../../api/institutionsApi';
 import { useAppSelector } from '../../app/hooks';
 import { ErrorState, ForbiddenState, LoadingSkeleton } from '../../components/StateViews';
@@ -20,6 +20,9 @@ import { canWrite, usePermission } from '../../features/auth/usePermission';
 import { getSchoolYearOptions } from './schoolYears';
 
 const steps = ['מבנה', 'אישור'];
+
+// האשף בונה את המבנה של המוסד הקיים (POST /institutions נדחה מגרסה 1), כמו ב-I03
+const INSTITUTION_ID = 'inst-1';
 
 const institutionTypes = [
   { value: 'kindergarten', label: 'גן' },
@@ -114,7 +117,6 @@ export default function Screen() {
   const token = useAppSelector((state) => state.auth.token);
   const { isLoading: loadingPermissions } = useGetMeQuery(undefined, { skip: !token });
 
-  const [createInstitution] = useCreateInstitutionMutation();
   const [createStructure] = useCreateInstitutionStructureMutation();
 
   const schoolYears = useMemo(() => getSchoolYearOptions(), []);
@@ -127,9 +129,6 @@ export default function Screen() {
   const [classesPerLevel, setClassesPerLevel] = useState('2');
   const [year, setYear] = useState(schoolYears[0].value);
   const [submitted, setSubmitted] = useState(false);
-
-  // נשמר כדי שבניסיון חוזר אחרי כישלון חלקי לא ייווצר מוסד שני
-  const [createdInstitutionId, setCreatedInstitutionId] = useState<string | null>(null);
 
   const errors = useMemo(
     () => ({
@@ -195,23 +194,16 @@ export default function Screen() {
   const handleConfirm = async () => {
     setStatus('submitting');
 
+    // רשומה לכל שכבה שנבחרה. order הוא המיקום ברשימת השכבות של סוג המוסד (החל מ-1).
+    // classNames לא נשלח: השרת יוצר ז1, ז2... כמו בתצוגה המקדימה.
+    const gradeLevels: GradeLevelInput[] = levelOptions.flatMap((option, index) =>
+      levels.includes(option.value)
+        ? [{ name: option.value, order: index + 1, classCount: Number(classesPerLevel) }]
+        : [],
+    );
+
     try {
-      let institutionId = createdInstitutionId;
-
-      if (institutionId === null) {
-        const created = await createInstitution({
-          name: schoolName.trim(),
-          type: institutionType,
-          year,
-        }).unwrap();
-        institutionId = created.id;
-        setCreatedInstitutionId(institutionId);
-      }
-
-      await createStructure({
-        institutionId,
-        body: { levels, classesPerLevel: Number(classesPerLevel), year },
-      }).unwrap();
+      await createStructure({ institutionId: INSTITUTION_ID, body: { gradeLevels } }).unwrap();
 
       setStatus('success');
     } catch {
@@ -295,7 +287,7 @@ export default function Screen() {
         </>
       ) : status === 'success' ? (
         <div role="status" className="text-body text-fg">
-          המוסד נוצר בהצלחה.
+          מבנה המוסד נשמר בהצלחה.
         </div>
       ) : (
         <>
