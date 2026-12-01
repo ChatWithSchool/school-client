@@ -1,23 +1,33 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { shared } from '../../mocks/shared';
 import { renderWithProviders } from '../../test/utils';
-import Screen from './index';
+import StudentTransfer from './index';
+
+const SECRETARY = 'mock.or.barak@school.example';
+const TEACHER = 'mock.mor.dahan@school.example';
 
 describe('S07 student transfer screen', () => {
-  it('shows the transfer form and confirms the new class after submit', async () => {
-    const user = userEvent.setup();
-
-    renderWithProviders(<Screen />);
-
-    expect(screen.getByRole('heading', { name: /העברת תלמיד בין כיתות/i })).toBeInTheDocument();
-    expect(screen.getByText('כיתה נוכחית')).toBeInTheDocument();
+  it('loads the student and the current class from the API', async () => {
+    const s = shared.students[0];
+    renderWithProviders(<StudentTransfer />, { token: SECRETARY, route: `/?student=${s.id}` });
+    expect(
+      await screen.findByRole('heading', { name: 'העברת תלמיד בין כיתות' }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(`${s.firstName} ${s.lastName}`).length).toBeGreaterThan(0);
     expect(screen.getByText('כיתה חדשה')).toBeInTheDocument();
     expect(screen.getByText('תאריך תחולה')).toBeInTheDocument();
+  });
 
-    await user.click(screen.getByRole('button', { name: /אשר העברה/i }));
+  it('requires a new class and an effective date', async () => {
+    renderWithProviders(<StudentTransfer />, { token: SECRETARY });
+    await userEvent.click(await screen.findByRole('button', { name: 'אשר העברה' }));
+    expect(await screen.findByText('חובה לבחור כיתה חדשה')).toBeInTheDocument();
+    expect(screen.getByText('חובה לבחור תאריך תחולה')).toBeInTheDocument();
+  });
 
-    expect(screen.getByText(/העברה נקלטה/i)).toBeInTheDocument();
-    expect(screen.getByText(/כיתה חדשה:/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/א׳ 1/i).length).toBeGreaterThan(0);
+  it('shows "no permission" to a teacher', async () => {
+    renderWithProviders(<StudentTransfer />, { token: TEACHER });
+    expect(await screen.findByText('אין לך הרשאה לצפות בעמוד זה')).toBeInTheDocument();
   });
 });

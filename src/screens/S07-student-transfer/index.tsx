@@ -1,229 +1,266 @@
-import { useMemo, useState } from 'react';
-import { Alert, Button, Card, DatePicker, Select, TextArea } from '../../components/ui';
-import { ErrorState, LoadingSkeleton } from '../../components/StateViews';
+import { useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useGetMeQuery } from '../../api/authApi';
+import { errorMessage, fieldErrors } from '../../api/errors';
+import {
+  useGetTransferStudentQuery,
+  useTransferStudentMutation,
+} from '../../api/studentTransferApi';
+import { useListClassesQuery } from '../../api/subjectsAssignmentsApi';
+import { useAppSelector } from '../../app/hooks';
+import { ErrorState, ForbiddenState, LoadingSkeleton } from '../../components/StateViews';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  DatePicker,
+  PageHeader,
+  Select,
+  TextArea,
+} from '../../components/ui';
+import { canWrite, usePermission } from '../../features/auth/usePermission';
 
-const CLASS_OPTIONS = [
-  { value: 'z1', label: 'ז׳ 1' },
-  { value: 'z2', label: 'ז׳ 2' },
-  { value: 'a1', label: 'א׳ 1' },
-  { value: 'a2', label: 'א׳ 2' },
-  { value: 'b1', label: 'ב׳ 1' },
-  { value: 'b2', label: 'ב׳ 2' },
-];
+/** The student comes from ?student=<id> (from S01 or the student card); the demo student otherwise. */
+const DEFAULT_STUDENT_ID = 'stu-1';
 
-const INITIAL_HISTORY = [
-  {
-    id: 'h1',
-    from: 'ז׳ 1',
-    to: 'א׳ 1',
-    effectiveDate: '2026-09-01',
-    reason: 'העברה בעקבות התאמת כיתה',
-    createdBy: 'מורן כהן',
-  },
-  {
-    id: 'h2',
-    from: 'א׳ 1',
-    to: 'ב׳ 2',
-    effectiveDate: '2025-09-01',
-    reason: 'העברה מיסודית',
-    createdBy: 'רעות לוי',
-  },
-];
+/** The first day of the school year: an earlier effective date is rejected. */
+const YEAR_START = '2026-09-01';
 
-const STUDENT = {
-  name: 'יניב דוד',
-  currentClass: 'ז׳ 1',
-  classId: 'z1',
-};
+type DoneTransfer = { id: string; from: string; to: string; effectiveDate: string; reason: string };
 
-function formatDateValue(date: Date | null) {
-  if (!date) return '';
-  return new Intl.DateTimeFormat('en-CA', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(date);
+/** A Date as YYYY-MM-DD in local time. */
+function isoDate(date: Date) {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-export default function Screen() {
-  const [isLoading] = useState(false);
-  const [isError, setIsError] = useState(false);
-  const [selectedClass, setSelectedClass] = useState(CLASS_OPTIONS[2]?.value ?? '');
-  const [effectiveDate, setEffectiveDate] = useState<Date | null>(new Date('2026-09-01'));
+const heDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('he-IL');
+
+export default function StudentTransfer() {
+  const token = useAppSelector((s) => s.auth.token);
+  const {
+    isLoading: loadingMe,
+    error: meError,
+    refetch: refetchMe,
+  } = useGetMeQuery(undefined, { skip: !token });
+  const level = usePermission('S07');
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const studentId = params.get('student') ?? DEFAULT_STUDENT_ID;
+
+  const allowed = Boolean(level);
+  const student = useGetTransferStudentQuery(studentId, { skip: !allowed });
+  const classes = useListClassesQuery(undefined, { skip: !allowed });
+  const [transfer, { isLoading: saving, error: saveError, reset: resetSave }] =
+    useTransferStudentMutation();
+
+  const [toClassId, setToClassId] = useState('');
+  const [effectiveDate, setEffectiveDate] = useState<Date | null>(null);
   const [reason, setReason] = useState('');
-  const [history, setHistory] = useState(INITIAL_HISTORY);
-  const [isSubmitted, setIsSubmitted] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [confirmGrade, setConfirmGrade] = useState(false);
+  const [localError, setLocalError] = useState<Partial<Record<string, string>>>({});
+  const [done, setDone] = useState<DoneTransfer[]>([]);
 
-  const selectedClassLabel = useMemo(
-    () => CLASS_OPTIONS.find((item) => item.value === selectedClass)?.label ?? 'לא נבחרה',
-    [selectedClass],
-  );
+  // "still loading" is not "no permission": wait for the user's permissions first
+  if (loadingMe) return <LoadingSkeleton rows={6} />;
+  if (meError) return <ErrorState message={errorMessage(meError)} onRetry={refetchMe} />;
+  if (!level) return <ForbiddenState />;
+  if ((student.error as { status?: number } | undefined)?.status === 403) return <ForbiddenState />;
+  if (student.isLoading || classes.isLoading) return <LoadingSkeleton rows={6} />;
+  if (student.isError || classes.isError || !student.data || !classes.data)
+    return (
+      <ErrorState
+        message={errorMessage(student.error ?? classes.error)}
+        onRetry={() => {
+          void student.refetch();
+          void classes.refetch();
+        }}
+      />
+    );
 
-  const canSubmit =
-    !!selectedClass &&
-    selectedClass !== STUDENT.classId &&
-    !!effectiveDate &&
-    !isLoading &&
-    !isError;
+  const s = student.data;
+  const classList = classes.data.items;
+  const current = classList.find((c) => c.id === s.classId);
+  const target = classList.find((c) => c.id === toClassId);
+  const otherGrade = Boolean(current && target && current.grade !== target.grade);
+  const writable = canWrite(level);
+  const server = fieldErrors(saveError);
+  const fieldError = (f: string) => localError[f] ?? server[f];
 
-  const handleSubmit = () => {
-    if (!canSubmit) {
-      setSubmitError('יש לבחור כיתה חדשה ותאריך תחילה תקף.');
-      return;
+  function reset() {
+    setToClassId('');
+    setEffectiveDate(null);
+    setReason('');
+    setConfirmGrade(false);
+    setLocalError({});
+    resetSave();
+  }
+
+  async function onSubmit() {
+    const errors: Record<string, string> = {};
+    if (!toClassId) errors.toClassId = 'חובה לבחור כיתה חדשה';
+    if (!effectiveDate) errors.effectiveDate = 'חובה לבחור תאריך תחולה';
+    else if (isoDate(effectiveDate) < YEAR_START)
+      errors.effectiveDate = 'תאריך התחולה לא יכול להיות לפני תחילת השנה';
+    if (otherGrade && !confirmGrade) errors.confirmGradeChange = 'יש לאשר העברה לכיתה בשכבה אחרת';
+    setLocalError(errors);
+    if (Object.keys(errors).length) return;
+
+    const date = isoDate(effectiveDate!);
+    try {
+      await transfer({
+        studentId: s.id,
+        toClassId,
+        effectiveDate: date,
+        ...(reason.trim() ? { reason: reason.trim() } : {}),
+        ...(otherGrade ? { confirmGradeChange: true } : {}),
+      }).unwrap();
+      setDone((prev) => [
+        {
+          id: `${Date.now()}`,
+          from: current?.name ?? '—',
+          to: target?.name ?? '—',
+          effectiveDate: date,
+          reason: reason.trim() || '—',
+        },
+        ...prev,
+      ]);
+      reset();
+    } catch {
+      /* shown below from saveError */
     }
+  }
 
-    const nextEntry = {
-      id: `h${Date.now()}`,
-      from: STUDENT.currentClass,
-      to: selectedClassLabel,
-      effectiveDate: formatDateValue(effectiveDate),
-      reason: reason || 'ללא סיבה',
-      createdBy: 'אני',
-    };
-
-    setHistory((prev) => [nextEntry, ...prev]);
-    setIsSubmitted(true);
-    setSubmitError(null);
-  };
-
-  if (isLoading) return <LoadingSkeleton rows={6} />;
-  if (isError) return <ErrorState message="לא ניתן לטעון את נתוני ההעברה. נסו שוב." onRetry={() => setIsError(false)} />;
+  const name = `${s.firstName} ${s.lastName}`;
+  const last = done[0];
 
   return (
-    <div dir="rtl" className="mx-auto w-full max-w-6xl space-y-5">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <p className="text-caption text-fg-secondary">תלמידים וקבוצות</p>
-          <h1 className="text-h2 text-fg">העברת תלמיד בין כיתות</h1>
-        </div>
-        <Button variant="secondary" size="S" type="button">
-          צפייה בהיסטוריה
-        </Button>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="העברת תלמיד בין כיתות"
+        subtitle={name}
+        breadcrumbs={[{ label: 'תלמידים', to: '/students/s01' }, { label: 'העברה בין כיתות' }]}
+      />
 
-      <Card className="p-6">
-        <div className="mb-6 flex items-center justify-between gap-3">
-          <div>
-            <p className="text-body-strong text-fg">{STUDENT.name}</p>
-          </div>
-          <span className="rounded-full bg-primary-50 px-2.5 py-1 text-label text-primary-700">
-            {STUDENT.currentClass}
-          </span>
+      <Card className="space-y-5">
+        <div className="flex items-center gap-3">
+          <p className="text-body-strong text-fg">{name}</p>
+          <Badge tone="primary">{current?.name ?? '—'}</Badge>
         </div>
 
-        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
-          <div className="space-y-1">
-            <label className="block text-label text-fg-secondary">כיתה נוכחית</label>
-            <div className="flex h-10 items-center rounded-md border border-line bg-subtle px-3 text-body text-fg">
-              {STUDENT.currentClass}
-            </div>
-          </div>
+        {!writable && (
+          <Alert tone="info" title="צפייה בלבד">
+            אין לך הרשאה להעביר תלמידים.
+          </Alert>
+        )}
 
+        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+          <Select
+            label="כיתה נוכחית"
+            options={current ? [{ value: current.id, label: current.name }] : []}
+            value={current?.id}
+            disabled
+          />
           <Select
             label="כיתה חדשה"
             required
             placeholder="בחרו כיתה"
-            options={CLASS_OPTIONS.filter((item) => item.value !== STUDENT.classId)}
-            value={selectedClass}
-            onValueChange={(value) => {
-              setSelectedClass(value);
-              setSubmitError(null);
+            options={classList
+              .filter((c) => c.id !== s.classId)
+              .map((c) => ({ value: c.id, label: c.name }))}
+            value={toClassId}
+            onValueChange={(v) => {
+              setToClassId(v);
+              setConfirmGrade(false);
+              setLocalError({});
             }}
-            className="min-w-0"
+            error={fieldError('toClassId')}
+            disabled={!writable}
           />
-
           <DatePicker
             label="תאריך תחולה"
             required
+            hint={`לא לפני ${heDate(YEAR_START)}`}
             value={effectiveDate}
-            onChange={(value) => {
-              setEffectiveDate(value);
-              setSubmitError(null);
+            onChange={(v) => {
+              setEffectiveDate(v);
+              setLocalError({});
             }}
-            className="min-w-0"
+            error={fieldError('effectiveDate')}
+            disabled={!writable}
           />
+        </div>
 
-          <div className="md:col-span-2 xl:col-span-1">
-            <TextArea
-              label="סיבה"
-              rows={3}
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-              placeholder="הסיבה למעבר (אופציונלי)"
-              className="h-full"
+        <TextArea
+          label="סיבה"
+          rows={3}
+          value={reason}
+          maxLength={500}
+          onChange={(e) => setReason(e.target.value)}
+          placeholder="הסיבה למעבר (לא חובה)"
+          disabled={!writable}
+        />
+
+        {otherGrade && (
+          <div className="space-y-1">
+            <Checkbox
+              label={`אני מאשר/ת העברה לשכבה אחרת (מ-${current?.grade} ל-${target?.grade})`}
+              checked={confirmGrade}
+              onCheckedChange={(v) => {
+                setConfirmGrade(v === true);
+                setLocalError({});
+              }}
             />
+            {fieldError('confirmGradeChange') && (
+              <p className="text-caption text-danger-700" role="alert">
+                {fieldError('confirmGradeChange')}
+              </p>
+            )}
           </div>
-        </div>
+        )}
 
-        <div className="mt-5">
-          <Alert tone="info" title="מה יקרה לנוכחות ולציונים עד היום?" className="border-info-200 bg-info-50">
-            <p className="text-body text-info-700">
-              נוכחות וציונים קיימים יישארו שייכים לכיתה הנוכחית עד לתאריך התחולה. החל מהתאריך
-              שנבחר, התלמיד ייחשב לכיתה החדשה בלבד.
-            </p>
+        <Alert tone="info" title="מה יקרה לנוכחות ולציונים עד היום?">
+          נוכחות וציונים קיימים נשארים משויכים לכיתה הנוכחית עד תאריך התחולה. מהתאריך שנבחר התלמיד
+          שייך לכיתה החדשה בלבד.
+        </Alert>
+
+        {saveError && !Object.keys(server).length && (
+          <Alert tone="danger">{errorMessage(saveError)}</Alert>
+        )}
+        {last && (
+          <Alert tone="success" title="ההעברה נשמרה" aria-live="polite">
+            {`${name} עובר/ת ל-${last.to} מ-${heDate(last.effectiveDate)}.`}
           </Alert>
-        </div>
-
-        {submitError && (
-          <p className="mt-4 text-caption text-danger-700" role="alert">
-            {submitError}
-          </p>
         )}
 
-        {isSubmitted && (
-          <div className="mt-4 rounded-lg border border-success-200 bg-success-50 p-3 text-body text-success-700" aria-live="polite">
-            <strong>העברה נקלטה.</strong> כיתה חדשה: {selectedClassLabel}. התלמיד מופיע בכיתה החדשה
-            בלבד מ-{formatDateValue(effectiveDate)}.
-          </div>
-        )}
-
-        <div className="mt-6 flex items-center justify-end gap-3 border-t border-line pt-5">
-          <Button variant="secondary" type="button">
-            ביטול
-          </Button>
-          <Button type="button" onClick={handleSubmit} disabled={!canSubmit}>
-            אשר העברה
-          </Button>
-        </div>
-      </Card>
-
-      <Card className="p-0">
-        <div className="border-b border-line px-6 py-4">
-          <h2 className="text-h3 text-fg">היסטוריית העברות</h2>
-        </div>
-
-        {history.length === 0 ? (
-          <div className="p-6 text-body text-fg-secondary">אין היסטוריית העברות להצגה.</div>
-        ) : (
-          <div className="overflow-hidden">
-            <table className="w-full border-collapse text-body">
-              <thead className="bg-subtle">
-                <tr>
-                  <th className="px-4 py-3 text-start text-label text-fg-secondary">כיתה</th>
-                  <th className="px-4 py-3 text-start text-label text-fg-secondary">מתאריך</th>
-                  <th className="px-4 py-3 text-start text-label text-fg-secondary">סיבה</th>
-                  <th className="px-4 py-3 text-start text-label text-fg-secondary">בידי</th>
-                </tr>
-              </thead>
-              <tbody>
-                {history.map((entry) => (
-                  <tr key={entry.id} className="border-t border-line">
-                    <td className="px-4 py-3 text-fg">
-                      <span className="text-body-strong">{entry.from}</span>
-                      <span className="mx-2 text-fg-secondary">→</span>
-                      <span className="text-body-strong">{entry.to}</span>
-                    </td>
-                    <td className="px-4 py-3 text-fg">{entry.effectiveDate}</td>
-                    <td className="px-4 py-3 text-fg">{entry.reason}</td>
-                    <td className="px-4 py-3 text-fg-secondary">{entry.createdBy}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        {writable && (
+          <div className="flex items-center justify-end gap-3 border-t border-line pt-5">
+            <Button variant="secondary" onClick={() => navigate('/students/s01')}>
+              בטל
+            </Button>
+            <Button loading={saving} onClick={onSubmit}>
+              אשר העברה
+            </Button>
           </div>
         )}
       </Card>
+
+      {done.length > 0 && (
+        <Card className="space-y-3">
+          <h2 className="text-h3 text-fg">העברות שבוצעו</h2>
+          <ul className="space-y-2">
+            {done.map((t) => (
+              <li key={t.id} className="flex flex-wrap items-center gap-2 text-body text-fg">
+                <span className="text-body-strong">{`${t.from} ← ${t.to}`}</span>
+                <span className="text-fg-secondary">{`מ-${heDate(t.effectiveDate)}`}</span>
+                <span className="text-fg-muted">{t.reason}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
     </div>
   );
 }

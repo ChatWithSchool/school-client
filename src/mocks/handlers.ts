@@ -19,6 +19,7 @@ import { joinInviteHandlers } from './joinInvite';
 import { shared } from './shared';
 import { sharedHandlers } from './shared/handlers';
 import { studentsImportHandlers } from './studentsImport';
+import { studentTransferHandlers } from './studentTransfer';
 import { subjectsAssignmentsHandlers } from './subjectsAssignments';
 import { teachingHandlers } from './teaching';
 
@@ -244,4 +245,5 @@ export const handlers = [
   ...assessmentHandlers,
   ...gradeHandlers,
   ...studentsImportHandlers,
+  ...studentTransferHandlers,
 ];
