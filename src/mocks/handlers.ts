@@ -18,6 +18,7 @@ import { gradeHandlers } from './grades';
 import { joinInviteHandlers } from './joinInvite';
 import { shared } from './shared';
 import { sharedHandlers } from './shared/handlers';
+import { myPermissionsHandlers } from './myPermissions';
 import { subjectsAssignmentsHandlers } from './subjectsAssignments';
 import { teachingHandlers } from './teaching';
 
@@ -238,8 +239,10 @@ export const handlers = [
   }),
   ...eventHandlers,
   ...sharedHandlers,
+  ...myPermissionsHandlers,
   ...subjectsAssignmentsHandlers,
   ...teachingHandlers,
   ...assessmentHandlers,
   ...gradeHandlers,
 ];
+
