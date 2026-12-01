@@ -19,8 +19,18 @@ describe('S07 student transfer screen', () => {
     expect(screen.getByText('תאריך תחולה')).toBeInTheDocument();
   });
 
-  it('requires a new class and an effective date', async () => {
+  it('asks to pick a student when there is no ?student= in the address', async () => {
     renderWithProviders(<StudentTransfer />, { token: SECRETARY });
+    expect(await screen.findByText('לא נבחר תלמיד')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'לרשימת התלמידים' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'אשר העברה' })).not.toBeInTheDocument();
+  });
+
+  it('requires a new class and an effective date', async () => {
+    renderWithProviders(<StudentTransfer />, {
+      token: SECRETARY,
+      route: `/?student=${shared.students[0].id}`,
+    });
     await userEvent.click(await screen.findByRole('button', { name: 'אשר העברה' }));
     expect(await screen.findByText('חובה לבחור כיתה חדשה')).toBeInTheDocument();
     expect(screen.getByText('חובה לבחור תאריך תחולה')).toBeInTheDocument();

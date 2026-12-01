@@ -8,7 +8,12 @@ import {
 } from '../../api/studentTransferApi';
 import { useListClassesQuery } from '../../api/subjectsAssignmentsApi';
 import { useAppSelector } from '../../app/hooks';
-import { ErrorState, ForbiddenState, LoadingSkeleton } from '../../components/StateViews';
+import {
+  EmptyState,
+  ErrorState,
+  ForbiddenState,
+  LoadingSkeleton,
+} from '../../components/StateViews';
 import {
   Alert,
   Badge,
@@ -21,9 +26,6 @@ import {
   TextArea,
 } from '../../components/ui';
 import { canWrite, usePermission } from '../../features/auth/usePermission';
-
-/** The student comes from ?student=<id> (from S01 or the student card); the demo student otherwise. */
-const DEFAULT_STUDENT_ID = 'stu-1';
 
 /** The first day of the school year: an earlier effective date is rejected. */
 const YEAR_START = '2026-09-01';
@@ -48,9 +50,10 @@ export default function StudentTransfer() {
   const level = usePermission('S07');
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const studentId = params.get('student') ?? DEFAULT_STUDENT_ID;
+  // The student comes from ?student=<id> (from S01 or the student card)
+  const studentId = params.get('student') ?? '';
 
-  const allowed = Boolean(level);
+  const allowed = Boolean(level) && Boolean(studentId);
   const student = useGetTransferStudentQuery(studentId, { skip: !allowed });
   const classes = useListClassesQuery(undefined, { skip: !allowed });
   const [transfer, { isLoading: saving, error: saveError, reset: resetSave }] =
@@ -67,6 +70,14 @@ export default function StudentTransfer() {
   if (loadingMe) return <LoadingSkeleton rows={6} />;
   if (meError) return <ErrorState message={errorMessage(meError)} onRetry={refetchMe} />;
   if (!level) return <ForbiddenState />;
+  if (!studentId)
+    return (
+      <EmptyState
+        title="לא נבחר תלמיד"
+        text="בחרו תלמיד מרשימת התלמידים כדי להעביר אותו לכיתה אחרת."
+        action={<Button onClick={() => navigate('/students/s01')}>לרשימת התלמידים</Button>}
+      />
+    );
   if ((student.error as { status?: number } | undefined)?.status === 403) return <ForbiddenState />;
   if (student.isLoading || classes.isLoading) return <LoadingSkeleton rows={6} />;
   if (student.isError || classes.isError || !student.data || !classes.data)
@@ -249,7 +260,7 @@ export default function StudentTransfer() {
 
       {done.length > 0 && (
         <Card className="space-y-3">
-          <h2 className="text-h3 text-fg">העברות שבוצעו</h2>
+          <h2 className="text-h3 text-fg">העברות שבוצעו בביקור הנוכחי</h2>
           <ul className="space-y-2">
             {done.map((t) => (
               <li key={t.id} className="flex flex-wrap items-center gap-2 text-body text-fg">
