@@ -10,6 +10,10 @@ import {
   ROOM_OPTIONS,
 } from '../../mocks/timetableData'
 import { Lesson } from './types';
+import { useGetMeQuery } from '../../api/authApi';
+import { useAppSelector } from '../../app/hooks';
+import { usePermission, canWrite } from '../../features/auth/usePermission';
+import { ForbiddenState, LoadingSkeleton } from '../../components/StateViews';
 
 type FormErrorKind = 'validation' | 'room' | 'teacher' | 'class';
 
@@ -28,17 +32,10 @@ const ERROR_TITLES: Record<FormErrorKind, string> = {
 const DAY_OPTIONS = DAYS.map((d) => ({ value: d, label: d }));
 const HOUR_OPTIONS = HOURS.map((h) => ({ value: String(h.id), label: h.label }));
 
-interface TimetableEditScreenProps {
-  canEdit?: boolean;
-  isLoading?: boolean;
-  loadError?: string | null;
-}
-
-export default function TimetableEditScreen({
-  canEdit = true,
-  isLoading = false,
-  loadError = null,
-}: TimetableEditScreenProps) {
+export default function TimetableEditScreen() {
+    const token = useAppSelector((s) => s.auth.token);
+  const { isLoading: meLoading } = useGetMeQuery(undefined, { skip: !token });
+  const level = usePermission('T02');
   const [lessons, setLessons] = useState<Lesson[]>(INITIAL_LESSONS);
 
   // טופס שיעור
@@ -115,35 +112,9 @@ export default function TimetableEditScreen({
     setDay('');
     setHour('');
   };
-
   // ===== מצבי מסך =====
-  if (isLoading) {
-    return (
-      <div className="p-6 max-w-7xl mx-auto text-fg-secondary" dir="rtl" role="status">
-        טוען מערכת שעות...
-      </div>
-    );
-  }
-
-  if (loadError) {
-    return (
-      <div className="p-6 max-w-7xl mx-auto" dir="rtl">
-        <div role="alert" className="bg-red-50 border border-red-200 text-red-800 p-4 rounded-xl">
-          {loadError}
-        </div>
-      </div>
-    );
-  }
-
-  if (!canEdit) {
-    return (
-      <div className="p-6 max-w-7xl mx-auto" dir="rtl">
-        <div role="alert" className="bg-subtle border border-line text-fg p-4 rounded-xl">
-          אין לך הרשאה לערוך את מערכת השעות.
-        </div>
-      </div>
-    );
-  }
+  if (meLoading) return <LoadingSkeleton />;
+  if (!canWrite(level)) return <ForbiddenState />;
 
   return (
     <div className="p-6 space-y-6 max-w-7xl mx-auto" dir="rtl">
