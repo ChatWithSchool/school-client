@@ -225,7 +225,7 @@ export default function Screen() {
 
   return (
     <div className="w-full max-w-7xl space-y-6">
-      <PageHeader title={title} />
+      <PageHeader title={title} breadcrumbs={[{ label: 'הגדרות' }, { label: title }]} />
 
       <Card padding="M">
         <Stepper steps={steps} current={isConfirm ? 2 : 1} />

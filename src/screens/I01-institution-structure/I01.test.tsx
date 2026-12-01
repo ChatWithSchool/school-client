@@ -82,6 +82,17 @@ describe('I01 institution structure wizard', () => {
     expect(screen.getByRole('combobox', { name: /סוג מוסד/ })).toBeInTheDocument();
   });
 
+  it('shows the breadcrumbs from the settings module to the current step', async () => {
+    await renderScreen();
+
+    const crumbs = within(screen.getByRole('navigation', { name: 'פירורי לחם' }));
+    expect(crumbs.getByText('הגדרות')).toBeInTheDocument();
+    expect(crumbs.getByText('אשף הקמת מוסד: מבנה בית הספר')).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  });
+
   it('selects the current school year by default', async () => {
     await renderScreen();
 
