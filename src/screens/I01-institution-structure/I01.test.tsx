@@ -159,21 +159,21 @@ describe('I01 institution structure wizard', () => {
     expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
     await user.keyboard('{Escape}');
 
-    // אין "בית ספר משולב"
+    // הסוגים של Institution.type בחוזה
     await user.click(screen.getByRole('combobox', { name: /סוג מוסד/ }));
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
-      'גן',
       'בית ספר יסודי',
       'חטיבת ביניים',
       'תיכון',
+      'בית ספר משולב',
     ]);
     await user.keyboard('{Escape}');
 
     const levelsByType: [string, string[]][] = [
-      ['גן', ['טרום טרום חובה', 'טרום חובה', 'חובה']],
       ['בית ספר יסודי', ["א'", "ב'", "ג'", "ד'", "ה'", "ו'", "ז'", "ח'"]],
       ['חטיבת ביניים', ["ז'", "ח'", "ט'"]],
       ['תיכון', ["ט'", "י'", 'י"א', 'י"ב']],
+      ['בית ספר משולב', ["א'", "ב'", "ג'", "ד'", "ה'", "ו'", "ז'", "ח'", "ט'", "י'", 'י"א', 'י"ב']],
     ];
 
     for (const [type, expected] of levelsByType) {
@@ -190,17 +190,17 @@ describe('I01 institution structure wizard', () => {
     }
   });
 
-  it('names kindergarten classes with a space and orders rows by the level order', async () => {
+  it('orders the preview rows by the level order and not by the order of choosing', async () => {
     const user = userEvent.setup();
     await renderScreen();
 
-    await chooseType(user, 'גן');
+    await chooseType(user, 'בית ספר משולב');
     // נבחרות בסדר הפוך מסדר השכבות
-    await chooseLevels(user, ['טרום חובה', 'טרום טרום חובה']);
+    await chooseLevels(user, ['י"ב', "א'"]);
 
     expect(previewRows()).toEqual([
-      ['טרום טרום חובה', 'טרום טרום חובה 1, טרום טרום חובה 2'],
-      ['טרום חובה', 'טרום חובה 1, טרום חובה 2'],
+      ["שכבה א'", 'א1, א2'],
+      ['שכבה י"ב', 'יב1, יב2'],
     ]);
   });
 

@@ -24,11 +24,12 @@ const steps = ['מבנה', 'אישור'];
 // האשף בונה את המבנה של המוסד הקיים (POST /institutions נדחה מגרסה 1), כמו ב-I03
 const INSTITUTION_ID = 'inst-1';
 
+// הערכים של Institution.type בחוזה (openapi.yaml)
 const institutionTypes = [
-  { value: 'kindergarten', label: 'גן' },
   { value: 'elementary', label: 'בית ספר יסודי' },
   { value: 'middle', label: 'חטיבת ביניים' },
   { value: 'high', label: 'תיכון' },
+  { value: 'mixed', label: 'בית ספר משולב' },
 ];
 
 type LevelOption = {
@@ -47,28 +48,33 @@ const grade = (value: string, label: string): LevelOption => ({
   className: (index) => `${value}${index}`,
 });
 
-// שכבת גן: הכיתות עם רווח, "טרום חובה 1"
-const kindergartenLevel = (name: string): LevelOption => ({
-  value: name,
-  label: name,
-  rowLabel: name,
-  className: (index) => `${name} ${index}`,
-});
+const allGrades = [
+  grade('א', "א'"),
+  grade('ב', "ב'"),
+  grade('ג', "ג'"),
+  grade('ד', "ד'"),
+  grade('ה', "ה'"),
+  grade('ו', "ו'"),
+  grade('ז', "ז'"),
+  grade('ח', "ח'"),
+  grade('ט', "ט'"),
+  grade('י', "י'"),
+  grade('יא', 'י"א'),
+  grade('יב', 'י"ב'),
+];
+
+const gradesFrom = (first: string, last: string) =>
+  allGrades.slice(
+    allGrades.findIndex((g) => g.value === first),
+    allGrades.findIndex((g) => g.value === last) + 1,
+  );
 
 const levelsByType: Record<string, LevelOption[]> = {
-  kindergarten: ['טרום טרום חובה', 'טרום חובה', 'חובה'].map(kindergartenLevel),
-  elementary: [
-    grade('א', "א'"),
-    grade('ב', "ב'"),
-    grade('ג', "ג'"),
-    grade('ד', "ד'"),
-    grade('ה', "ה'"),
-    grade('ו', "ו'"),
-    grade('ז', "ז'"),
-    grade('ח', "ח'"),
-  ],
-  middle: [grade('ז', "ז'"), grade('ח', "ח'"), grade('ט', "ט'")],
-  high: [grade('ט', "ט'"), grade('י', "י'"), grade('יא', 'י"א'), grade('יב', 'י"ב')],
+  elementary: gradesFrom('א', 'ח'),
+  middle: gradesFrom('ז', 'ט'),
+  high: gradesFrom('ט', 'יב'),
+  // משולב: כל השכבות, א' עד י"ב
+  mixed: allGrades,
 };
 
 const classOptions = Array.from({ length: 12 }, (_, index) => ({
