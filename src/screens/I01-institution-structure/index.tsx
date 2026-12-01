@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useGetMeQuery } from '../../api/authApi';
+import { useGetInstitutionQuery } from '../../api/institutionApi';
 import {
   useCreateInstitutionStructureMutation,
   type GradeLevelInput,
@@ -82,14 +83,6 @@ const classOptions = Array.from({ length: 12 }, (_, index) => ({
   label: String(index + 1),
 }));
 
-export type InstitutionStructure = {
-  schoolName: string;
-  institutionType: string;
-  levels: string[];
-  classesPerLevel: number;
-  year: string;
-};
-
 type Step = 'form' | 'confirm';
 type Status = 'idle' | 'submitting' | 'error' | 'success';
 type PreviewRow = { level: string; classes: string[] };
@@ -125,25 +118,28 @@ export default function Screen() {
 
   const [createStructure] = useCreateInstitutionStructureMutation();
 
-  const schoolYears = useMemo(() => getSchoolYearOptions(), []);
+  // המוסד כבר קיים: השם והסוג מגיעים מ-GET /institutions/{id}, כמו ב-I03
+  const institutionQuery = useGetInstitutionQuery(INSTITUTION_ID, { skip: !canManage });
+  const institution = institutionQuery.data;
+
+  // אין בחוזה endpoint ששם השנה מגיע ממנו, לכן מציגים את השנה הנוכחית
+  const currentYearLabel = useMemo(() => getSchoolYearOptions()[0].label, []);
 
   const [step, setStep] = useState<Step>('form');
   const [status, setStatus] = useState<Status>('idle');
-  const [schoolName, setSchoolName] = useState('');
-  const [institutionType, setInstitutionType] = useState('');
+  // null = עוד לא נבחר סוג, ולכן מוצג הסוג של המוסד מהשרת
+  const [chosenType, setChosenType] = useState<string | null>(null);
+  const institutionType = chosenType ?? institution?.type ?? '';
   const [levels, setLevels] = useState<string[]>([]);
   const [classesPerLevel, setClassesPerLevel] = useState('2');
-  const [year, setYear] = useState(schoolYears[0].value);
   const [submitted, setSubmitted] = useState(false);
 
   const errors = useMemo(
     () => ({
-      schoolName: schoolName.trim() ? '' : 'שדה חובה',
       institutionType: institutionType ? '' : 'שדה חובה',
       levels: levels.length ? '' : 'שדה חובה',
-      year: year ? '' : 'שדה חובה',
     }),
-    [institutionType, levels.length, schoolName, year],
+    [institutionType, levels.length],
   );
 
   const levelOptions = useMemo(() => levelsByType[institutionType] ?? [], [institutionType]);
@@ -165,14 +161,13 @@ export default function Screen() {
   }, [classesPerLevel, levelOptions, levels]);
 
   const handleInstitutionTypeChange = (value: string) => {
-    setInstitutionType(value);
+    setChosenType(value);
     // השכבות שייכות לסוג המוסד הקודם
     setLevels([]);
   };
 
   const institutionTypeLabel =
     institutionTypes.find((item) => item.value === institutionType)?.label ?? '';
-  const yearLabel = schoolYears.find((item) => item.value === year)?.label ?? '';
 
   if (loadingPermissions) {
     return <LoadingSkeleton />;
@@ -180,6 +175,19 @@ export default function Screen() {
 
   if (!canManage) {
     return <ForbiddenState />;
+  }
+
+  if (institutionQuery.isLoading) {
+    return <LoadingSkeleton />;
+  }
+
+  if (institutionQuery.isError || !institution) {
+    return (
+      <ErrorState
+        message="לא הצלחנו לטעון את פרטי המוסד. נסו שוב."
+        onRetry={() => void institutionQuery.refetch()}
+      />
+    );
   }
 
   const handleContinue = () => {
@@ -200,13 +208,15 @@ export default function Screen() {
   const handleConfirm = async () => {
     setStatus('submitting');
 
-    // רשומה לכל שכבה שנבחרה. order הוא המיקום ברשימת השכבות של סוג המוסד (החל מ-1).
-    // classNames לא נשלח: השרת יוצר ז1, ז2... כמו בתצוגה המקדימה.
-    const gradeLevels: GradeLevelInput[] = levelOptions.flatMap((option, index) =>
-      levels.includes(option.value)
-        ? [{ name: option.value, order: index + 1, classCount: Number(classesPerLevel) }]
-        : [],
-    );
+    // רשומה לכל שכבה שנבחרה. order הוא מספר השכבה (א=1 ... י"ב=12), בלי קשר לסוג המוסד,
+    // כמו ב-seed של grade_levels בסרבר. classNames לא נשלח: השרת יוצר ז1, ז2... כמו בתצוגה המקדימה.
+    const gradeLevels: GradeLevelInput[] = levelOptions
+      .filter((option) => levels.includes(option.value))
+      .map((option) => ({
+        name: option.value,
+        order: allGrades.findIndex((g) => g.value === option.value) + 1,
+        classCount: Number(classesPerLevel),
+      }));
 
     try {
       await createStructure({ institutionId: INSTITUTION_ID, body: { gradeLevels } }).unwrap();
@@ -245,14 +255,7 @@ export default function Screen() {
                 error={submitted && errors.institutionType ? errors.institutionType : undefined}
               />
 
-              <TextField
-                label="שם המוסד"
-                required
-                value={schoolName}
-                onChange={(event) => setSchoolName(event.target.value)}
-                placeholder="הקלידו כאן"
-                error={submitted && errors.schoolName ? errors.schoolName : undefined}
-              />
+              <TextField label="שם המוסד" readOnly value={institution.name} />
 
               <Select
                 label="מספר כיתות בכל שכבה"
@@ -274,15 +277,7 @@ export default function Screen() {
                 error={submitted && errors.levels ? errors.levels : undefined}
               />
 
-              <Select
-                label="שנת לימודים נוכחית"
-                required
-                options={schoolYears}
-                value={year}
-                onValueChange={setYear}
-                placeholder="בחרו שנת לימודים"
-                error={submitted && errors.year ? errors.year : undefined}
-              />
+              <TextField label="שנת לימודים נוכחית" readOnly value={currentYearLabel} />
             </div>
           </Card>
 
@@ -301,7 +296,7 @@ export default function Screen() {
             <dl className="grid gap-3 md:grid-cols-2">
               <div>
                 <dt className="text-body-strong text-fg-secondary">שם המוסד</dt>
-                <dd className="text-body text-fg">{schoolName.trim()}</dd>
+                <dd className="text-body text-fg">{institution.name}</dd>
               </div>
               <div>
                 <dt className="text-body-strong text-fg-secondary">סוג מוסד</dt>
@@ -309,7 +304,7 @@ export default function Screen() {
               </div>
               <div>
                 <dt className="text-body-strong text-fg-secondary">שנת לימודים</dt>
-                <dd className="text-body text-fg">{yearLabel}</dd>
+                <dd className="text-body text-fg">{currentYearLabel}</dd>
               </div>
               <div>
                 <dt className="text-body-strong text-fg-secondary">כיתות בכל שכבה</dt>

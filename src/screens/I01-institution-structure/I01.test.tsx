@@ -14,10 +14,12 @@ const PARENT = 'mock.amit.biton@school.example';
 
 const EMPTY_PREVIEW = /יש לבחור שכבה אחת לפחות/;
 const TYPE_HINT = 'יש לבחור קודם סוג מוסד';
+// המוסד ב-mock (GET /institutions/inst-1 ב-handlers.ts)
+const INSTITUTION_NAME = 'בית ספר לדוגמה';
 
 type User = ReturnType<typeof userEvent.setup>;
 
-// המשתמש נטען אסינכרונית (GET me), לכן מחכים עד שהטופס מופיע
+// המשתמש (GET me) והמוסד (GET institutions) נטענים אסינכרונית, לכן מחכים עד שהטופס מופיע
 async function renderScreen() {
   renderWithProviders(<Screen />, { token: MANAGER });
   await screen.findByRole('textbox', { name: /שם המוסד/ });
@@ -39,7 +41,6 @@ async function chooseLevels(user: User, labels: string[]) {
 }
 
 async function fillValidForm(user: User) {
-  await user.type(screen.getByRole('textbox', { name: /שם המוסד/ }), 'תל-אביב');
   await chooseType(user, 'בית ספר יסודי');
   await chooseLevels(user, ["ז'"]);
 }
@@ -93,33 +94,59 @@ describe('I01 institution structure wizard', () => {
     );
   });
 
-  it('selects the current school year by default', async () => {
+  it('shows the institution name and the current school year as read-only text', async () => {
     await renderScreen();
 
-    expect(screen.getByRole('combobox', { name: /שנת לימודים נוכחית/ })).toHaveTextContent('תשפ"ז');
+    const name = screen.getByRole('textbox', { name: /שם המוסד/ });
+    expect(name).toHaveValue(INSTITUTION_NAME);
+    expect(name).toHaveAttribute('readonly');
+    expect(name).not.toBeRequired();
+
+    const year = screen.getByRole('textbox', { name: /שנת לימודים נוכחית/ });
+    expect(year).toHaveValue('תשפ"ז');
+    expect(year).toHaveAttribute('readonly');
+    expect(year).not.toBeRequired();
   });
 
-  it('shows validation errors when continuing with empty required fields', async () => {
+  it('selects the institution type of the current institution', async () => {
+    await renderScreen();
+
+    expect(screen.getByRole('combobox', { name: /סוג מוסד/ })).toHaveTextContent('בית ספר משולב');
+    expect(screen.queryByText(TYPE_HINT)).not.toBeInTheDocument();
+  });
+
+  it('requires only the levels: the name and the year are not form fields', async () => {
     const user = userEvent.setup();
     await renderScreen();
 
     await user.click(screen.getByRole('button', { name: /המשך/ }));
 
-    expect(screen.getAllByText('שדה חובה').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('שדה חובה')).toHaveLength(1);
     expect(heading(/אשף הקמת מוסד: מבנה בית הספר/)).toBeInTheDocument();
+
+    await chooseLevels(user, ["ז'"]);
+
+    expect(screen.queryByText('שדה חובה')).not.toBeInTheDocument();
   });
 
-  it('reduces the number of required-field errors after one field is filled', async () => {
+  it('shows an error with retry when the institution cannot be loaded', async () => {
     const user = userEvent.setup();
-    await renderScreen();
+    let calls = 0;
+    server.use(
+      http.get('*/institutions/:id', () => {
+        calls += 1;
+        return calls === 1 ? new HttpResponse(null, { status: 500 }) : undefined;
+      }),
+    );
 
-    // השנה מלאה כברירת מחדל, ולכן נשארות שלוש שגיאות
-    await user.click(screen.getByRole('button', { name: /המשך/ }));
-    expect(screen.getAllByText('שדה חובה')).toHaveLength(3);
+    renderWithProviders(<Screen />, { token: MANAGER });
 
-    await user.type(screen.getByRole('textbox', { name: /שם המוסד/ }), 'תל-אביב');
+    expect(await screen.findByRole('alert')).toHaveTextContent('לא הצלחנו לטעון את פרטי המוסד');
+    expect(screen.queryByRole('textbox', { name: /שם המוסד/ })).not.toBeInTheDocument();
 
-    expect(screen.getAllByText('שדה חובה')).toHaveLength(2);
+    await user.click(screen.getByRole('button', { name: 'נסי שוב' }));
+
+    expect(await screen.findByRole('textbox', { name: /שם המוסד/ })).toHaveValue(INSTITUTION_NAME);
   });
 
   it('updates the preview when the number of classes changes', async () => {
@@ -149,15 +176,9 @@ describe('I01 institution structure wizard', () => {
     expect(screen.queryByText(EMPTY_PREVIEW)).not.toBeInTheDocument();
   });
 
-  it('offers different levels for each institution type, and none before a type is chosen', async () => {
+  it('offers different levels for each institution type', async () => {
     const user = userEvent.setup();
     await renderScreen();
-
-    // לפני בחירת סוג מוסד: hint ואין אפשרויות
-    expect(screen.getByText(TYPE_HINT)).toBeInTheDocument();
-    await user.click(screen.getByRole('combobox', { name: /שכבות לימוד/ }));
-    expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
-    await user.keyboard('{Escape}');
 
     // הסוגים של Institution.type בחוזה
     await user.click(screen.getByRole('combobox', { name: /סוג מוסד/ }));
@@ -178,7 +199,6 @@ describe('I01 institution structure wizard', () => {
 
     for (const [type, expected] of levelsByType) {
       await chooseType(user, type);
-      expect(screen.queryByText(TYPE_HINT)).not.toBeInTheDocument();
 
       await user.click(screen.getByRole('combobox', { name: /שכבות לימוד/ }));
       const group = screen.getByRole('group', { name: 'שכבות לימוד' });
@@ -226,7 +246,7 @@ describe('I01 institution structure wizard', () => {
     await goToConfirm(user);
 
     expect(heading(/אשף הקמת מוסד: אישור/)).toBeInTheDocument();
-    expect(screen.getByText('תל-אביב')).toBeInTheDocument();
+    expect(screen.getByText(INSTITUTION_NAME)).toBeInTheDocument();
     expect(screen.getByText('בית ספר יסודי')).toBeInTheDocument();
     expect(screen.getByText('תשפ"ז')).toBeInTheDocument();
     expect(screen.getByText("שכבה ז'")).toBeInTheDocument();
@@ -242,7 +262,8 @@ describe('I01 institution structure wizard', () => {
     await user.click(screen.getByRole('button', { name: /חזרה/ }));
 
     expect(heading(/אשף הקמת מוסד: מבנה בית הספר/)).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: /שם המוסד/ })).toHaveValue('תל-אביב');
+    expect(screen.getByRole('combobox', { name: /סוג מוסד/ })).toHaveTextContent('בית ספר יסודי');
+    expect(previewRows()).toEqual([["שכבה ז'", 'ז1, ז2']]);
   });
 
   it('sends the structure of the current institution in the contract shape, then shows success', async () => {
@@ -266,7 +287,7 @@ describe('I01 institution structure wizard', () => {
     await renderScreen();
 
     await fillValidForm(user);
-    // נבחרות בסדר הפוך: order לפי סדר השכבות של סוג המוסד, ולא לפי סדר הבחירה
+    // נבחרות בסדר הפוך: הרשומות לפי סדר השכבות, ולא לפי סדר הבחירה
     await chooseLevels(user, ["ב'"]);
     await user.click(screen.getByRole('button', { name: /המשך/ }));
     await user.click(screen.getByRole('button', { name: 'אישור' }));
@@ -282,6 +303,35 @@ describe('I01 institution structure wizard', () => {
             { name: 'ז', order: 7, classCount: 2 },
           ],
         },
+      },
+    ]);
+  });
+
+  it('sends order as the grade number, whatever the institution type (middle school: ז=7)', async () => {
+    const user = userEvent.setup();
+    const bodies: unknown[] = [];
+
+    server.use(
+      http.post('*/institutions/:id/structure', async ({ request }) => {
+        bodies.push(await request.clone().json());
+        return undefined;
+      }),
+    );
+
+    await renderScreen();
+
+    await chooseType(user, 'חטיבת ביניים');
+    await chooseLevels(user, ["ז'", "ט'"]);
+    await user.click(screen.getByRole('button', { name: /המשך/ }));
+    await user.click(screen.getByRole('button', { name: 'אישור' }));
+
+    expect(await screen.findByText('מבנה המוסד נשמר בהצלחה.')).toBeInTheDocument();
+    expect(bodies).toEqual([
+      {
+        gradeLevels: [
+          { name: 'ז', order: 7, classCount: 2 },
+          { name: 'ט', order: 9, classCount: 2 },
+        ],
       },
     ]);
   });
