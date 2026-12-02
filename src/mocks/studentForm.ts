@@ -11,7 +11,7 @@ function nationalIdTaken(nationalId: string, excludeId?: string): boolean {
   return shared.students.some((s) => s.id !== excludeId && s.nationalId === nationalId.trim());
 }
 
-// ולידציה בצד "שרת" לפי StudentInput: שדות חובה, כיתה קיימת, כפילות ת"ז
+// ולידציה בצד "שרת" לפי StudentInput: שדות חובה, כיתה קיימת, הורה ראשון, כפילות ת"ז
 function validateBody(body: Partial<StudentInput>, selfId?: string) {
   const details: { field: string; message: string }[] = [];
   if (!body.firstName?.trim()) details.push({ field: 'firstName', message: 'שדה חובה' });
@@ -23,7 +23,11 @@ function validateBody(body: Partial<StudentInput>, selfId?: string) {
   } else if (!CLASSES.some((c) => c.id === body.classId)) {
     details.push({ field: 'classId', message: 'כיתה לא קיימת' });
   }
-  if (!Array.isArray(body.guardians) || !body.guardians[0]?.phone?.trim()) {
+  const firstGuardian = Array.isArray(body.guardians) ? body.guardians[0] : undefined;
+  if (!firstGuardian?.name?.trim()) {
+    details.push({ field: 'guardians', message: 'חובה שם הורה' });
+  }
+  if (!firstGuardian?.phone?.trim()) {
     details.push({ field: 'guardians', message: 'חובה טלפון של הורה' });
   }
   if (details.length) return err(400, 'VALIDATION_ERROR', 'הנתונים שנשלחו אינם תקינים', details);
@@ -34,7 +38,8 @@ function validateBody(body: Partial<StudentInput>, selfId?: string) {
   return null;
 }
 
-// ממיר StudentInput לרשומת Student (שומר את מה שלא נשלח, כמו status ו-userId של הורה)
+// ממיר StudentInput לרשומת Student. השרת שומר את מה שנשלח, ולכן גם כאן ההורים
+// נלקחים כמו שהם מהגוף (כולל userId), ורק status נשמר מהרשומה הקודמת.
 function toMockStudent(id: string, body: StudentInput, previous?: MockStudent): MockStudent {
   return {
     id,
@@ -47,7 +52,7 @@ function toMockStudent(id: string, body: StudentInput, previous?: MockStudent): 
     notes: body.notes,
     status: previous?.status ?? 'active',
     tags: body.tags ?? [],
-    guardians: body.guardians.map((g, i) => ({ ...previous?.guardians[i], ...g })),
+    guardians: body.guardians,
   };
 }
 

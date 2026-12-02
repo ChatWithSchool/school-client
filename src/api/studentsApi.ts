@@ -24,12 +24,13 @@ export interface Student {
   guardians: StudentGuardian[];
 }
 
-/** הורה בגוף ה-POST וה-PUT (StudentInput.guardians בחוזה) */
+/** הורה בגוף ה-POST וה-PUT (Guardian בחוזה). userId שומר את הקישור להורה */
 export interface StudentGuardianInput {
   name: string;
   relation?: string;
   phone?: string;
   email?: string;
+  userId?: string;
 }
 
 /** StudentInput מהחוזה: גוף ה-POST וה-PUT */

@@ -22,7 +22,12 @@ import {
   useLazyCheckStudentDuplicateQuery,
   useUpdateStudentMutation,
 } from '../../api/studentsApi';
-import type { Student, StudentInput } from '../../api/studentsApi';
+import type {
+  Student,
+  StudentGuardian,
+  StudentGuardianInput,
+  StudentInput,
+} from '../../api/studentsApi';
 import type { ApiErrorBody } from '../../api/types';
 
 export interface FormData {
@@ -31,6 +36,7 @@ export interface FormData {
   nationalId: string;
   birthDate: Date | null;
   classId: string;
+  parentName: string;
   phone: string;
   phoneExtra: string;
   parentEmail: string;
@@ -45,6 +51,7 @@ interface FormErrors {
   nationalId?: string;
   birthDate?: string;
   classId?: string;
+  parentName?: string;
   phone?: string;
   phoneExtra?: string;
   parentEmail?: string;
@@ -56,6 +63,7 @@ const EMPTY_FORM: FormData = {
   nationalId: '',
   birthDate: null,
   classId: '',
+  parentName: '',
   phone: '',
   phoneExtra: '',
   parentEmail: '',
@@ -107,27 +115,67 @@ function parseDateInput(isoDate: string): Date | null {
 }
 
 // Student מהחוזה -> שדות הטופס
+// guardians[0]: ההורה הראשי (שם, טלפון, אימייל). guardians[1]: הטלפון הנוסף.
 function toFormData(student: Student): FormData {
-  const guardian = student.guardians[0];
+  const [firstGuardian, secondGuardian] = student.guardians;
   return {
     firstName: student.firstName,
     lastName: student.lastName,
     nationalId: student.nationalId,
     birthDate: parseDateInput(student.birthDate ?? ''),
     classId: student.classId,
-    phone: guardian?.phone ?? '',
-    // TODO: לא ממופה עדיין ל-guardians. ממתין להחלטה של ראשת הצוות
-    phoneExtra: '',
-    parentEmail: guardian?.email ?? '',
+    parentName: firstGuardian?.name ?? '',
+    phone: firstGuardian?.phone ?? '',
+    phoneExtra: secondGuardian?.phone ?? '',
+    parentEmail: firstGuardian?.email ?? '',
     address: student.address ?? '',
     notes: student.notes ?? '',
     tags: student.tags ?? [],
   };
 }
 
+// הורה קיים -> Guardian לשליחה, עם כל השדות שלו (כולל userId, כדי לא לנתק את הקישור)
+function toGuardianInput(guardian: StudentGuardian): StudentGuardianInput {
+  return {
+    name: guardian.name,
+    relation: guardian.relation,
+    phone: guardian.phone,
+    email: guardian.email,
+    userId: guardian.userId,
+  };
+}
+
 // שדות הטופס -> StudentInput מהחוזה (הכיוון ההפוך של toFormData)
 function toStudentInput(form: FormData, previous?: Student): StudentInput {
-  const [firstGuardian, ...otherGuardians] = previous?.guardians ?? [];
+  const [prevFirst, prevSecond, ...prevOthers] = previous?.guardians ?? [];
+  const parentName = form.parentName.trim();
+  const phoneExtra = form.phoneExtra.trim();
+
+  // הורה ראשי: שומרים את השדות הקיימים (relation, userId) ומעדכנים מהטופס
+  const guardians: StudentGuardianInput[] = [
+    {
+      ...(prevFirst ? toGuardianInput(prevFirst) : {}),
+      name: parentName,
+      phone: form.phone.trim(),
+      email: form.parentEmail.trim() || undefined,
+    },
+  ];
+
+  // טלפון נוסף: נשמר כהורה שני, רק כשהשדה מלא
+  if (phoneExtra) {
+    guardians.push({
+      ...(prevSecond ? toGuardianInput(prevSecond) : {}),
+      name: parentName,
+      phone: phoneExtra,
+    });
+  } else if (prevSecond?.userId) {
+    // השדה רוקן, אבל ההורה השני מקושר למשתמש: לא מנתקים אותו, רק מסירים את הטלפון
+    guardians.push({ ...toGuardianInput(prevSecond), phone: undefined });
+  }
+
+  // שאר ההורים נשארים כמו שהם
+  guardians.push(...prevOthers.map(toGuardianInput));
+
   return {
     firstName: form.firstName.trim(),
     lastName: form.lastName.trim(),
@@ -137,20 +185,7 @@ function toStudentInput(form: FormData, previous?: Student): StudentInput {
     address: form.address.trim() || undefined,
     notes: form.notes.trim() || undefined,
     tags: form.tags,
-    guardians: [
-      {
-        name: firstGuardian?.name ?? '',
-        relation: firstGuardian?.relation,
-        phone: form.phone.trim(),
-        email: form.parentEmail.trim() || undefined,
-      },
-      ...otherGuardians.map(({ name, relation, phone, email }) => ({
-        name,
-        relation,
-        phone,
-        email,
-      })),
-    ],
+    guardians,
   };
 }
 
@@ -311,6 +346,8 @@ export default function StudentFormPage() {
 
     if (!form.classId) e.classId = 'שדה חובה';
 
+    if (!form.parentName.trim()) e.parentName = 'שדה חובה';
+
     if (!form.phone.trim()) {
       e.phone = 'שדה חובה';
     } else if (!isValidPhone(form.phone)) {
@@ -448,6 +485,13 @@ export default function StudentFormPage() {
       <section className="rounded-xl border border-line bg-surface p-6 flex flex-col gap-4">
         <h2 className="text-body-strong text-fg">קשר</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <TextField
+            label="שם הורה"
+            required
+            value={form.parentName}
+            onChange={(e) => set('parentName', e.target.value)}
+            error={errors.parentName}
+          />
           <TextField
             label="טלפון ראשי"
             required
