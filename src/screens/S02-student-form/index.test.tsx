@@ -37,8 +37,6 @@ describe('S02 student form', () => {
     await userEvent.type(idField, shared.students[0].nationalId);
     await userEvent.tab();
 
-    expect(
-      await screen.findByText('תלמיד עם תעודת זהות זו כבר קיים במערכת'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('תלמיד עם תעודת זהות זו כבר קיים במערכת')).toBeInTheDocument();
   });
 });

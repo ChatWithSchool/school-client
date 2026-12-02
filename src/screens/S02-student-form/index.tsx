@@ -22,11 +22,7 @@ import {
   useLazyCheckStudentDuplicateQuery,
   useUpdateStudentMutation,
 } from '../../api/studentsApi';
-import type {
-  CheckDuplicateParams,
-  CheckDuplicateResult,
-  Student,
-} from '../../api/studentsApi';
+import type { CheckDuplicateParams, CheckDuplicateResult, Student } from '../../api/studentsApi';
 
 export interface FormData {
   firstName: string;
