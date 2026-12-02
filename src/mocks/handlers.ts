@@ -18,9 +18,12 @@ import { gradeHandlers } from './grades';
 import { joinInviteHandlers } from './joinInvite';
 import { shared } from './shared';
 import { sharedHandlers } from './shared/handlers';
+import { studentsImportHandlers } from './studentsImport';
+import { studentTransferHandlers } from './studentTransfer';
 import { subjectsAssignmentsHandlers } from './subjectsAssignments';
 import { teachingHandlers } from './teaching';
 import { gradingHandlers } from './grading';
+import { institutionHandlers } from './institutions';
 
 /**
  * Mock API. Add handlers for your endpoints so your screen works before the server is ready.
@@ -238,10 +241,13 @@ export const handlers = [
     });
   }),
   ...eventHandlers,
+  ...institutionHandlers,
   ...sharedHandlers,
   ...subjectsAssignmentsHandlers,
   ...teachingHandlers,
   ...assessmentHandlers,
   ...gradeHandlers,
   ...gradingHandlers,
+  ...studentsImportHandlers,
+  ...studentTransferHandlers,
 ];
