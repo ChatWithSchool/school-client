@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw';
-import type { Page, SchoolClass, Student, Transcript } from '../api/types';
+import type { Page, Student, Transcript } from '../api/types';
 import { authz, err, userOf } from './http';
 import { CLASSES, STAFF, SUBJECTS, shared } from './shared';
 
@@ -26,19 +26,6 @@ const unauthenticated = (request: Request) =>
   userOf(request) ? null : err(401, 'UNAUTHENTICATED', 'נדרשת התחברות');
 
 export const reportHandlers = [
-  http.get('*/api/classes', ({ request }) => {
-    const denied = unauthenticated(request);
-    if (denied) return denied;
-    const items: SchoolClass[] = CLASSES.map((cls) => ({
-      id: cls.id,
-      name: cls.name,
-      grade: cls.grade,
-      homeroomTeacherId: cls.homeroomTeacherId,
-      studentCount: shared.students.filter((student) => student.classId === cls.id).length,
-    }));
-    return paged(items, new URL(request.url));
-  }),
-
   http.get('*/api/students', ({ request }) => {
     const denied = unauthenticated(request);
     if (denied) return denied;

@@ -1,5 +1,5 @@
 import { apiSlice } from './apiSlice';
-import type { Page, SchoolClass, Student } from './types';
+import type { Page, Student } from './types';
 
 function isStudentPage(value: unknown): value is Page<Student> {
   if (typeof value !== 'object' || value === null || !('items' in value)) return false;
@@ -26,10 +26,6 @@ function isStudentPage(value: unknown): value is Page<Student> {
 
 export const selectionApi = apiSlice.injectEndpoints({
   endpoints: (build) => ({
-    listClasses: build.query<Page<SchoolClass>, void>({
-      query: () => '/classes',
-      providesTags: ['Classes'],
-    }),
     listStudents: build.query<Student[], { classId: string }>({
       async queryFn({ classId }, _api, _extraOptions, baseQuery) {
         const pageSize = 25;
@@ -72,4 +68,4 @@ export const selectionApi = apiSlice.injectEndpoints({
   }),
 });
 
-export const { useListClassesQuery, useListStudentsQuery } = selectionApi;
+export const { useListStudentsQuery } = selectionApi;

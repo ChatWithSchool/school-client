@@ -7,7 +7,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, PageHeader, Select } from '../../components/ui';
 import { ErrorState, ForbiddenState, LoadingSkeleton } from '../../components/StateViews';
 import { canPrintTranscript, getMissingGrades, missingGradeLabel } from './missingGrades';
-import { useListClassesQuery, useListStudentsQuery } from '../../api/selectionApi';
+import { useListStudentsQuery } from '../../api/selectionApi';
+import { useListClassesQuery } from '../../api/subjectsAssignmentsApi';
 
 const TERMS = [
   { value: 'term-1', label: "מחצית א'" },

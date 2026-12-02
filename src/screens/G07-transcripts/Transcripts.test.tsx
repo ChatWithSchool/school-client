@@ -66,7 +66,10 @@ describe('G07 transcripts', () => {
         firstName: `Extra${index + 1}`,
         lastName: 'Student',
         classId: 'cls-h1',
+        nationalId: String(900000000 + index),
+        status: 'active' as const,
         tags: [],
+        guardians: [],
       })),
     );
     renderWithProviders(<G07Transcripts />, { token: MANAGEMENT });
