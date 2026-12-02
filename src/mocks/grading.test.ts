@@ -17,6 +17,7 @@ async function getWeights() {
 
 describe('grading weight mocks', () => {
   it('keeps grading weights private and resets their state to the seed', async () => {
+    resetGradingMocks();
     const initial = await getWeights();
     expect(initial.status).toBe(200);
     expect(initial.body.items[0].weights).toEqual([

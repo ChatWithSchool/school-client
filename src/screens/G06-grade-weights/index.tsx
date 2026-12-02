@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { useAppSelector } from '../../app/hooks';
 import { useGetMeQuery } from '../../api/authApi';
 import { useGetGradingWeightsQuery, usePutGradingWeightsMutation } from '../../api/gradingApi';
+import { useListTermsQuery } from '../../api/institutionApi';
+import { useListClassesQuery, useListSubjectsQuery } from '../../api/subjectsAssignmentsApi';
 import type { WeightEntry } from '../../api/gradingApi';
 import { errorMessage } from '../../api/errors';
 import { canWrite } from '../../features/auth/usePermission';
@@ -14,21 +16,9 @@ import {
   Table,
   TextField,
   type TableColumn,
+  useToast,
 } from '../../components/ui';
 import { ErrorState, ForbiddenState, LoadingSkeleton } from '../../components/StateViews';
-import { useToast } from '../../components/ui';
-import { SUBJECTS } from '../../mocks/shared';
-
-const TERMS = [
-  { value: 'term-a', label: "מחצית א'" },
-  { value: 'term-b', label: "מחצית ב'" },
-];
-
-const GRADE_LEVELS = [
-  { value: 'ז', label: 'שכבה ז׳' },
-  { value: 'ח', label: 'שכבה ח׳' },
-  { value: 'ט', label: 'שכבה ט׳' },
-];
 
 const TYPE_LABELS: Record<WeightEntry['type'], string> = {
   exam: 'מבחן',
@@ -43,17 +33,37 @@ export default function G06GradeWeights() {
   const token = useAppSelector((s) => s.auth.token);
   const me = useGetMeQuery(undefined, { skip: !token });
   const permission = me.data?.permissions['G06'];
+  const terms = useListTermsQuery(undefined, { skip: !token || !permission });
+  const subjects = useListSubjectsQuery(undefined, { skip: !token || !permission });
+  const classes = useListClassesQuery(undefined, { skip: !token || !permission });
   const editable = canWrite(permission);
 
   const [gradeLevel, setGradeLevel] = useState('');
   const [subjectId, setSubjectId] = useState('');
-  const [termId, setTermId] = useState('term-a');
+  const [termId, setTermId] = useState('');
   const [rows, setRows] = useState<WeightRow[]>([]);
   const [validationError, setValidationError] = useState('');
 
-  const subjectOptions = SUBJECTS.map((s) => ({ value: s.id, label: s.name }));
+  const gradeLevels = [...new Set((classes.data?.items ?? []).map((c) => c.grade))].sort((a, b) =>
+    a.localeCompare(b, 'he'),
+  );
+  const gradeOptions = gradeLevels.map((grade) => ({ value: grade, label: `שכבה ${grade}׳` }));
+  const availableSubjects = subjects.data?.items ?? [];
+  const gradeSubjects = availableSubjects.filter((subject) => subject.grades.includes(gradeLevel));
+  const subjectOptions = gradeSubjects.map((subject) => ({
+    value: subject.id,
+    label: subject.name,
+  }));
+  const availableTerms = terms.data?.items ?? [];
+  const termOptions = availableTerms.map((term) => ({ value: term.id, label: term.name }));
 
-  const skip = !gradeLevel || !subjectId;
+  useEffect(() => {
+    const items = terms.data?.items ?? [];
+    if (!items.length) return;
+    setTermId((current) => (items.some((term) => term.id === current) ? current : items[0].id));
+  }, [terms.data]);
+
+  const skip = !gradeLevel || !subjectId || !termId;
   const { data, isLoading, isError, error, refetch } = useGetGradingWeightsQuery(
     { gradeLevel, subjectId, termId },
     { skip },
@@ -61,7 +71,7 @@ export default function G06GradeWeights() {
 
   const [putWeights, { isLoading: isSaving }] = usePutGradingWeightsMutation();
 
-  const isClosed = termId === 'term-b';
+  const isClosed = availableTerms.find((term) => term.id === termId)?.status === 'closed';
 
   useEffect(() => {
     if (!data) return;
@@ -81,6 +91,14 @@ export default function G06GradeWeights() {
   }, [data]);
 
   const total = rows.reduce((s, r) => s + r.percent, 0);
+
+  function handleGradeChange(grade: string) {
+    setGradeLevel(grade);
+    const taught = availableSubjects.some(
+      (subject) => subject.id === subjectId && subject.grades.includes(grade),
+    );
+    if (!taught) setSubjectId('');
+  }
 
   function handleChange(type: WeightEntry['type'], value: string) {
     const num = Math.max(0, Math.min(100, Number(value) || 0));
@@ -134,6 +152,23 @@ export default function G06GradeWeights() {
   if (me.isError)
     return <ErrorState message={errorMessage(me.error)} onRetry={() => void me.refetch()} />;
   if (!permission) return <ForbiddenState />;
+  if (subjects.isError)
+    return (
+      <ErrorState message={errorMessage(subjects.error)} onRetry={() => void subjects.refetch()} />
+    );
+  if (terms.isError)
+    return <ErrorState message={errorMessage(terms.error)} onRetry={() => void terms.refetch()} />;
+  if (classes.isError)
+    return (
+      <ErrorState message={errorMessage(classes.error)} onRetry={() => void classes.refetch()} />
+    );
+  if (terms.isLoading || subjects.isLoading || classes.isLoading) return <LoadingSkeleton />;
+  if (!availableTerms.length)
+    return <p className="text-body text-fg-secondary">לא הוגדרו מחציות לשנת הלימודים.</p>;
+  if (!availableSubjects.length)
+    return <p className="text-body text-fg-secondary">לא הוגדרו מקצועות במערכת.</p>;
+  if (!gradeOptions.length)
+    return <p className="text-body text-fg-secondary">לא הוגדרו כיתות במערכת.</p>;
 
   return (
     <div className="flex flex-col gap-6">
@@ -145,9 +180,9 @@ export default function G06GradeWeights() {
       <div className="flex flex-wrap gap-4">
         <Select
           label="שכבה"
-          options={GRADE_LEVELS}
+          options={gradeOptions}
           value={gradeLevel}
-          onValueChange={setGradeLevel}
+          onValueChange={handleGradeChange}
           placeholder="בחרו שכבה"
           className="w-40"
         />
@@ -161,7 +196,7 @@ export default function G06GradeWeights() {
         />
         <Select
           label="מחצית"
-          options={TERMS}
+          options={termOptions}
           value={termId}
           onValueChange={setTermId}
           className="w-48"
