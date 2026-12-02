@@ -75,6 +75,7 @@ props ודוגמאות לכל רכיב: מדריך הרכיבים המשותפי
 - `POST /invites`
 - `GET /invites?status=pending`
 - `DELETE /invites/{id}`
+- `POST /invites/{id}/resend`
   החוזה המלא ב-`openapi/openapi.yaml`.
 
 ## אוספים (Mongoose)
