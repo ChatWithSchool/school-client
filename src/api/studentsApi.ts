@@ -24,36 +24,31 @@ export interface Student {
   guardians: StudentGuardian[];
 }
 
-/** מה שהטופס שולח ב-POST וב-PUT */
-export interface StudentFormPayload {
+/** הורה בגוף ה-POST וה-PUT (StudentInput.guardians בחוזה) */
+export interface StudentGuardianInput {
+  name: string;
+  relation?: string;
+  phone?: string;
+  email?: string;
+}
+
+/** StudentInput מהחוזה: גוף ה-POST וה-PUT */
+export interface StudentInput {
   firstName: string;
   lastName: string;
   nationalId: string;
   birthDate: string;
-  className: string;
-  phone: string;
-  phoneExtra: string;
-  parentEmail: string;
-  address: string;
-  notes: string;
+  classId: string;
+  address?: string;
+  notes?: string;
   tags: string[];
+  guardians: StudentGuardianInput[];
 }
 
-export interface CheckDuplicateParams {
-  nationalId?: string;
-  parentEmail?: string;
-  excludeId?: string;
-}
-
-export interface CheckDuplicateResult {
-  nationalIdExists: boolean;
-  parentEmailExists: boolean;
-}
-
-// זמני: עד ש-#32 ימוזג. אחר כך למחוק ולהשתמש ב-useListClassesQuery
-export interface ClassDto {
-  id: string;
-  name: string;
+/** DuplicateCheck מהחוזה */
+export interface DuplicateCheck {
+  duplicate: boolean;
+  studentId: string | null;
 }
 
 export const studentsApi = apiSlice.injectEndpoints({
@@ -63,11 +58,13 @@ export const studentsApi = apiSlice.injectEndpoints({
       query: (id) => `/students/${encodeURIComponent(id)}`,
     }),
 
-    createStudent: build.mutation<Student, StudentFormPayload>({
+    // לפי החוזה: 201 עם { id }
+    createStudent: build.mutation<{ id: string }, StudentInput>({
       query: (body) => ({ url: '/students', method: 'POST', body }),
     }),
 
-    updateStudent: build.mutation<Student, { id: string; body: StudentFormPayload }>({
+    // לפי החוזה: 204 בלי גוף
+    updateStudent: build.mutation<void, { id: string; body: StudentInput }>({
       query: ({ id, body }) => ({
         url: `/students/${encodeURIComponent(id)}`,
         method: 'PUT',
@@ -75,13 +72,8 @@ export const studentsApi = apiSlice.injectEndpoints({
       }),
     }),
 
-    checkStudentDuplicate: build.query<CheckDuplicateResult, CheckDuplicateParams>({
-      query: (params) => ({ url: '/students/check-duplicate', params }),
-    }),
-
-    // זמני: עד ש-#32 ימוזג. אחר כך למחוק ולהשתמש ב-useListClassesQuery
-    getClasses: build.query<{ items: ClassDto[] }, void>({
-      query: () => '/classes',
+    checkStudentDuplicate: build.query<DuplicateCheck, string>({
+      query: (nationalId) => ({ url: '/students/check-duplicate', params: { nationalId } }),
     }),
   }),
 });
@@ -91,5 +83,4 @@ export const {
   useCreateStudentMutation,
   useUpdateStudentMutation,
   useLazyCheckStudentDuplicateQuery,
-  useGetClassesQuery,
 } = studentsApi;

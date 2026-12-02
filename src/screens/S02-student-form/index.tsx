@@ -14,22 +14,23 @@ import {
 import { ErrorState, ForbiddenState, LoadingSkeleton } from '../../components/StateViews';
 import { canWrite, usePermission } from '../../features/auth/usePermission';
 import { useGetMeQuery } from '../../api/authApi';
+import { useListClassesQuery } from '../../api/subjectsAssignmentsApi';
 import { pathFor } from '../../routes/screens';
 import {
   useCreateStudentMutation,
-  useGetClassesQuery, // זמני: אחרי #32 להחליף ב-useListClassesQuery מ-'../../api/subjectsAssignmentsApi'
   useGetStudentQuery,
   useLazyCheckStudentDuplicateQuery,
   useUpdateStudentMutation,
 } from '../../api/studentsApi';
-import type { CheckDuplicateParams, CheckDuplicateResult, Student } from '../../api/studentsApi';
+import type { Student, StudentInput } from '../../api/studentsApi';
+import type { ApiErrorBody } from '../../api/types';
 
 export interface FormData {
   firstName: string;
   lastName: string;
   nationalId: string;
   birthDate: Date | null;
-  className: string;
+  classId: string;
   phone: string;
   phoneExtra: string;
   parentEmail: string;
@@ -43,7 +44,7 @@ interface FormErrors {
   lastName?: string;
   nationalId?: string;
   birthDate?: string;
-  className?: string;
+  classId?: string;
   phone?: string;
   phoneExtra?: string;
   parentEmail?: string;
@@ -54,7 +55,7 @@ const EMPTY_FORM: FormData = {
   lastName: '',
   nationalId: '',
   birthDate: null,
-  className: '',
+  classId: '',
   phone: '',
   phoneExtra: '',
   parentEmail: '',
@@ -70,7 +71,6 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_REGEX = /^0\d{1,2}-?\d{3}-?\d{4}$/;
 
 const DUPLICATE_ID_MESSAGE = 'תלמיד עם תעודת זהות זו כבר קיים במערכת';
-const DUPLICATE_EMAIL_MESSAGE = 'אימייל זה כבר רשום במערכת';
 
 // בדיקת תעודת זהות ישראלית כולל ספרת ביקורת
 function isValidIsraeliId(id: string): boolean {
@@ -106,16 +106,17 @@ function parseDateInput(isoDate: string): Date | null {
   return new Date(year, month - 1, day);
 }
 
-// ממפה את Student מהחוזה לשדות של הטופס
-function toFormData(student: Student, classes: { id: string; name: string }[]): FormData {
+// Student מהחוזה -> שדות הטופס
+function toFormData(student: Student): FormData {
   const guardian = student.guardians[0];
   return {
     firstName: student.firstName,
     lastName: student.lastName,
     nationalId: student.nationalId,
     birthDate: parseDateInput(student.birthDate ?? ''),
-    className: classes.find((c) => c.id === student.classId)?.name ?? '',
+    classId: student.classId,
     phone: guardian?.phone ?? '',
+    // TODO: לא ממופה עדיין ל-guardians. ממתין להחלטה של ראשת הצוות
     phoneExtra: '',
     parentEmail: guardian?.email ?? '',
     address: student.address ?? '',
@@ -124,14 +125,40 @@ function toFormData(student: Student, classes: { id: string; name: string }[]): 
   };
 }
 
-// מחלץ את הודעת השגיאה מתשובת השרת (RTK Query) או מחזיר הודעת ברירת מחדל
+// שדות הטופס -> StudentInput מהחוזה (הכיוון ההפוך של toFormData)
+function toStudentInput(form: FormData, previous?: Student): StudentInput {
+  const [firstGuardian, ...otherGuardians] = previous?.guardians ?? [];
+  return {
+    firstName: form.firstName.trim(),
+    lastName: form.lastName.trim(),
+    nationalId: form.nationalId.trim(),
+    birthDate: formatDateInput(form.birthDate),
+    classId: form.classId,
+    address: form.address.trim() || undefined,
+    notes: form.notes.trim() || undefined,
+    tags: form.tags,
+    guardians: [
+      {
+        name: firstGuardian?.name ?? '',
+        relation: firstGuardian?.relation,
+        phone: form.phone.trim(),
+        email: form.parentEmail.trim() || undefined,
+      },
+      ...otherGuardians.map(({ name, relation, phone, email }) => ({
+        name,
+        relation,
+        phone,
+        email,
+      })),
+    ],
+  };
+}
+
+// מחלץ את הודעת השגיאה מתשובת השרת ({ error: { code, message } }) או מחזיר ברירת מחדל
 function getErrorMessage(error: unknown, fallback: string): string {
   if (typeof error === 'object' && error !== null && 'data' in error) {
-    const data = (error as { data?: unknown }).data;
-    if (typeof data === 'object' && data !== null && 'message' in data) {
-      const message = (data as { message?: unknown }).message;
-      if (typeof message === 'string' && message.trim()) return message;
-    }
+    const message = (error as { data?: Partial<ApiErrorBody> }).data?.error?.message;
+    if (typeof message === 'string' && message.trim()) return message;
   }
   return fallback;
 }
@@ -166,10 +193,7 @@ export default function StudentFormPage() {
     skip: !editId || !hasWriteAccess,
     refetchOnMountOrArgChange: true,
   });
-  // זמני: אחרי #32 להחליף ב-useListClassesQuery
-  const { data: classesData, isLoading: isClassesLoading } = useGetClassesQuery(undefined, {
-    skip: !hasWriteAccess,
-  });
+  const { data: classesData } = useListClassesQuery(undefined, { skip: !hasWriteAccess });
   const [checkDuplicate] = useLazyCheckStudentDuplicateQuery();
   const [createStudent, { isLoading: isCreating }] = useCreateStudentMutation();
   const [updateStudent, { isLoading: isUpdating }] = useUpdateStudentMutation();
@@ -178,7 +202,7 @@ export default function StudentFormPage() {
   const classOptions = useMemo(
     () => [
       { value: '', label: 'בחרו כיתה' },
-      ...(classesData?.items ?? []).map((c) => ({ value: c.name, label: c.name })),
+      ...(classesData?.items ?? []).map((c) => ({ value: c.id, label: c.name })),
     ],
     [classesData],
   );
@@ -187,13 +211,13 @@ export default function StudentFormPage() {
     ? getErrorMessage(studentError, 'שגיאה בטעינת נתוני התלמיד')
     : null;
 
-  // מילוי הטופס פעם אחת כשנתוני התלמיד והכיתות מגיעים (מצב עריכה)
+  // מילוי הטופס פעם אחת כשנתוני התלמיד מגיעים (מצב עריכה)
   useEffect(() => {
-    if (!student || isClassesLoading || hydratedId === student.id) return;
-    setForm(toFormData(student, classesData?.items ?? []));
+    if (!student || hydratedId === student.id) return;
+    setForm(toFormData(student));
     setIsDirty(false);
     setHydratedId(student.id);
-  }, [student, classesData, isClassesLoading, hydratedId]);
+  }, [student, hydratedId]);
 
   // אזהרה בסגירת טאב / רענון כשיש שינויים שלא נשמרו
   useEffect(() => {
@@ -235,15 +259,14 @@ export default function StudentFormPage() {
     setErrors((prev) => ({ ...prev, [field]: undefined }));
   }
 
-  // בדיקת כפילות מול השרת (GET /students/check-duplicate). בעריכה מוחרג התלמיד עצמו.
-  async function runDuplicateCheck(
-    params: CheckDuplicateParams,
-  ): Promise<CheckDuplicateResult | null> {
+  // בדיקת כפילות ת"ז מול השרת (DuplicateCheck). בעריכה התלמיד עצמו לא נחשב כפילות.
+  async function isDuplicateNationalId(nationalId: string): Promise<boolean> {
     try {
-      return await checkDuplicate({ ...params, excludeId: editId ?? undefined }).unwrap();
+      const result = await checkDuplicate(nationalId).unwrap();
+      return result.duplicate && result.studentId !== editId;
     } catch {
       // כשל בבדיקה לא חוסם: השרת יחזיר 409 בשמירה אם יש כפילות
-      return null;
+      return false;
     }
   }
 
@@ -254,22 +277,16 @@ export default function StudentFormPage() {
       setErrors((prev) => ({ ...prev, nationalId: 'תעודת זהות אינה תקינה' }));
       return;
     }
-    const result = await runDuplicateCheck({ nationalId: id });
-    if (result?.nationalIdExists && latestForm.current.nationalId.trim() === id) {
+    const duplicate = await isDuplicateNationalId(id);
+    if (duplicate && latestForm.current.nationalId.trim() === id) {
       setErrors((prev) => ({ ...prev, nationalId: DUPLICATE_ID_MESSAGE }));
     }
   }
 
-  async function validateEmail() {
+  function validateEmail() {
     const email = form.parentEmail.trim();
-    if (!email) return;
-    if (!EMAIL_REGEX.test(email)) {
+    if (email && !EMAIL_REGEX.test(email)) {
       setErrors((prev) => ({ ...prev, parentEmail: 'כתובת אימייל אינה תקינה' }));
-      return;
-    }
-    const result = await runDuplicateCheck({ parentEmail: email });
-    if (result?.parentEmailExists && latestForm.current.parentEmail.trim() === email) {
-      setErrors((prev) => ({ ...prev, parentEmail: DUPLICATE_EMAIL_MESSAGE }));
     }
   }
 
@@ -292,7 +309,7 @@ export default function StudentFormPage() {
       e.birthDate = 'תאריך לידה לא יכול להיות בעתיד';
     }
 
-    if (!form.className) e.className = 'שדה חובה';
+    if (!form.classId) e.classId = 'שדה חובה';
 
     if (!form.phone.trim()) {
       e.phone = 'שדה חובה';
@@ -315,34 +332,13 @@ export default function StudentFormPage() {
   async function handleSave() {
     if (isSubmitting || isCheckingDuplicates || !validate()) return;
 
-    const payload = {
-      firstName: form.firstName.trim(),
-      lastName: form.lastName.trim(),
-      nationalId: form.nationalId.trim(),
-      birthDate: formatDateInput(form.birthDate),
-      className: form.className,
-      phone: form.phone.trim(),
-      phoneExtra: form.phoneExtra.trim(),
-      parentEmail: form.parentEmail.trim(),
-      address: form.address.trim(),
-      notes: form.notes.trim(),
-      tags: form.tags,
-    };
+    const payload = toStudentInput(form, student);
 
     try {
       setIsCheckingDuplicates(true);
-      const duplicates = await runDuplicateCheck({
-        nationalId: payload.nationalId,
-        parentEmail: payload.parentEmail || undefined,
-      });
-      if (duplicates) {
-        const e: FormErrors = {};
-        if (duplicates.nationalIdExists) e.nationalId = DUPLICATE_ID_MESSAGE;
-        if (duplicates.parentEmailExists) e.parentEmail = DUPLICATE_EMAIL_MESSAGE;
-        if (Object.keys(e).length > 0) {
-          setErrors((prev) => ({ ...prev, ...e }));
-          return;
-        }
+      if (await isDuplicateNationalId(payload.nationalId)) {
+        setErrors((prev) => ({ ...prev, nationalId: DUPLICATE_ID_MESSAGE }));
+        return;
       }
     } finally {
       setIsCheckingDuplicates(false);
@@ -441,9 +437,9 @@ export default function StudentFormPage() {
             label="כיתה"
             required
             options={classOptions}
-            value={form.className}
-            onValueChange={(v) => set('className', v)}
-            error={errors.className}
+            value={form.classId}
+            onValueChange={(v) => set('classId', v)}
+            error={errors.classId}
           />
         </div>
       </section>

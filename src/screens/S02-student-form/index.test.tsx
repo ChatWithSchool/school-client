@@ -1,7 +1,5 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
-import { server } from '../../mocks/server';
 import { shared } from '../../mocks/shared';
 import { renderWithProviders } from '../../test/utils';
 import StudentFormPage from '.';
@@ -12,11 +10,6 @@ const MANAGEMENT_TOKEN = 'mock.yuval.mizrahi@school.example';
 const open = () => renderWithProviders(<StudentFormPage />, { token: MANAGEMENT_TOKEN });
 
 describe('S02 student form', () => {
-  beforeEach(() => {
-    // זמני: עד ש-#32 יוסיף handler ל-GET /classes
-    server.use(http.get('*/api/classes', () => HttpResponse.json({ items: [] })));
-  });
-
   it('shows required-field errors when saving an empty form', async () => {
     open();
     // מחכים שהטופס ייטען (הכותרת מופיעה כבר בזמן הטעינה)
