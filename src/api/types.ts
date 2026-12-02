@@ -161,6 +161,23 @@ export type Transcript = {
   homeroomTeacher?: string;
 };
 
+export type GradeChange = {
+  id: string;
+  gradeId: string;
+  studentId: string;
+  assessmentId: string;
+  changedBy: string;
+  /** Not in the API contract yet; when absent, the UI shows changedBy. */
+  changedByName?: string;
+  /** Display names are mock/API enrichments; the contract currently exposes only the IDs. */
+  studentName?: string;
+  subjectName?: string;
+  oldScore: number | null;
+  newScore: number | null;
+  reason: string | null;
+  createdAt: string;
+};
+
 export type AttendanceRecord = {
   id: string;
   classId: string;
