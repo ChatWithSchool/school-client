@@ -64,10 +64,9 @@ export default function G06GradeWeights() {
   }, [terms.data]);
 
   const skip = !gradeLevel || !subjectId || !termId;
-  const { data, isLoading, isError, error, refetch } = useGetGradingWeightsQuery(
-    { gradeLevel, subjectId, termId },
-    { skip },
-  );
+  const { data, isLoading, isError, error, refetch } = useGetGradingWeightsQuery(undefined, {
+    skip,
+  });
 
   const [putWeights, { isLoading: isSaving }] = usePutGradingWeightsMutation();
 
@@ -75,7 +74,9 @@ export default function G06GradeWeights() {
 
   useEffect(() => {
     if (!data) return;
-    const item = data.items[0];
+    const item = data.items.find(
+      (w) => w.gradeLevel === gradeLevel && w.subjectId === subjectId && w.termId === termId,
+    );
     if (!item) {
       setRows([]);
       return;
@@ -88,7 +89,7 @@ export default function G06GradeWeights() {
       })),
     );
     setValidationError('');
-  }, [data]);
+  }, [data, gradeLevel, subjectId, termId]);
 
   const total = rows.reduce((s, r) => s + r.percent, 0);
 

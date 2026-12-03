@@ -6,8 +6,8 @@ import { SUBJECTS } from './shared/people';
 type TermStatus = { termId: string; closed: boolean };
 
 const TERMS = [
-  { id: 'term-a', closed: false },
-  { id: 'term-b', closed: true },
+  { id: 't1', closed: true },
+  { id: 't2', closed: false },
 ];
 
 function seedGradingWeights(): GradingWeight[] {
@@ -64,7 +64,7 @@ export const gradingHandlers = [
     const body = (await request.json()) as {
       gradeLevel: string;
       subjectId: string;
-      termId: string;
+      termId: string | null;
       weights: WeightEntry[];
     };
     const termStatus = termStatuses.find((term) => term.termId === body.termId);
@@ -78,7 +78,16 @@ export const gradingHandlers = [
         w.subjectId === body.subjectId &&
         w.termId === body.termId,
     );
-    if (existing) existing.weights = body.weights.map((weight) => ({ ...weight }));
+    const weights = body.weights.map((weight) => ({ ...weight }));
+    if (existing) existing.weights = weights;
+    else
+      gradingWeights.push({
+        id: `gw-${body.gradeLevel}-${body.subjectId}-${body.termId ?? 'year'}`,
+        gradeLevel: body.gradeLevel,
+        subjectId: body.subjectId,
+        termId: body.termId,
+        weights,
+      });
     return new HttpResponse(null, { status: 204 });
   }),
 ];

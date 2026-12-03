@@ -6,14 +6,15 @@ export type GradingWeight = {
   id: string;
   gradeLevel: string;
   subjectId: string;
-  termId: string;
+  /** null = the whole school year. */
+  termId: string | null;
   weights: WeightEntry[];
 };
 
 export type PutGradingWeightsBody = {
   gradeLevel: string;
   subjectId: string;
-  termId: string;
+  termId: string | null;
   weights: WeightEntry[];
 };
 
@@ -21,14 +22,9 @@ export const gradingApi = apiSlice
   .enhanceEndpoints({ addTagTypes: ['GradingWeights'] })
   .injectEndpoints({
     endpoints: (build) => ({
-      getGradingWeights: build.query<
-        { items: GradingWeight[] },
-        { gradeLevel?: string; subjectId?: string; termId?: string }
-      >({
-        query: (params) => ({
-          url: '/grading/weights',
-          params,
-        }),
+      // The contract takes no query parameters: GET returns every record.
+      getGradingWeights: build.query<{ items: GradingWeight[] }, void>({
+        query: () => '/grading/weights',
         providesTags: ['GradingWeights'],
       }),
       putGradingWeights: build.mutation<void, PutGradingWeightsBody>({

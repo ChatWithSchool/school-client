@@ -35,18 +35,18 @@ const manager: Me = {
 const terms = {
   items: [
     {
-      id: 'term-a',
+      id: 't1',
       name: "מחצית א'",
       startDate: '2026-09-01',
       endDate: '2027-01-31',
-      status: 'open',
+      status: 'closed',
     },
     {
-      id: 'term-b',
+      id: 't2',
       name: "מחצית ב'",
       startDate: '2027-02-01',
       endDate: '2027-06-30',
-      status: 'closed',
+      status: 'open',
     },
   ],
 };
@@ -69,19 +69,25 @@ const classes = {
   page: 1,
   size: 3,
 };
+function weight(gradeLevel: string, subjectId: string, termId: string, exam: number) {
+  return {
+    id: `gw-${gradeLevel}-${subjectId}-${termId}`,
+    gradeLevel,
+    subjectId,
+    termId,
+    weights: [
+      { type: 'exam', percent: exam },
+      { type: 'quiz', percent: (100 - exam) / 2 },
+      { type: 'assignment', percent: (100 - exam) / 2 },
+    ],
+  };
+}
+// GET /grading/weights takes no parameters and returns every record.
 const weights = {
   items: [
-    {
-      id: 'gw-z-sub-math-term-a',
-      gradeLevel: 'ז',
-      subjectId: 'sub-math',
-      termId: 'term-a',
-      weights: [
-        { type: 'exam', percent: 60 },
-        { type: 'quiz', percent: 20 },
-        { type: 'assignment', percent: 20 },
-      ],
-    },
+    weight('ט', 'sub-math', 't2', 80),
+    weight('ז', 'sub-math', 't1', 70),
+    weight('ז', 'sub-math', 't2', 60),
   ],
 };
 function meResult(data: Me | undefined = manager, isLoading = false) {
@@ -134,6 +140,7 @@ describe('G06 grade weights screen', () => {
   it('shows an error when the weights do not total 100%', async () => {
     renderWithProviders(<G06GradeWeights />, { token: MANAGER });
     await chooseGradeAndSubject();
+    await choose('מחצית', "מחצית ב'");
 
     const [exam] = await screen.findAllByRole('spinbutton', { name: 'משקל' });
     await userEvent.clear(exam);
@@ -146,11 +153,35 @@ describe('G06 grade weights screen', () => {
   it('locks editing when the selected term is closed', async () => {
     renderWithProviders(<G06GradeWeights />, { token: MANAGER });
     await chooseGradeAndSubject();
-    await choose('מחצית', "מחצית ב'");
+    await choose('מחצית', "מחצית א'");
 
     expect(await screen.findByText('מחצית סגורה')).toBeInTheDocument();
     expect(screen.queryByRole('spinbutton', { name: 'משקל' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'שמור' })).not.toBeInTheDocument();
+  });
+
+  it('shows the record of the chosen grade, subject and term', async () => {
+    renderWithProviders(<G06GradeWeights />, { token: MANAGER });
+    await chooseGradeAndSubject();
+    await choose('מחצית', "מחצית ב'");
+
+    const [exam] = await screen.findAllByRole('spinbutton', { name: 'משקל' });
+    expect(exam).toHaveValue(60);
+
+    await choose('מחצית', "מחצית א'");
+    expect(await screen.findByText('70%')).toBeInTheDocument();
+  });
+
+  it('shows an empty state when no record matches the selection', async () => {
+    vi.mocked(useGetGradingWeightsQuery).mockReturnValue(
+      queryResult({ items: [weight('ט', 'sub-math', 't2', 80)] }) as ReturnType<
+        typeof useGetGradingWeightsQuery
+      >,
+    );
+    renderWithProviders(<G06GradeWeights />, { token: MANAGER });
+    await chooseGradeAndSubject();
+
+    expect(await screen.findByText('לא נמצאו משקלים לבחירה זו.')).toBeInTheDocument();
   });
 
   it('lists grades from the classes and only the subjects taught in the chosen grade', async () => {
