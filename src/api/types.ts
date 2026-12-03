@@ -3,6 +3,17 @@ export type Page<T> = { items: T[]; total: number; page: number; size: number };
 /** A list without paging (the *List schemas in the contract). */
 export type List<T> = { items: T[] };
 
+export type Student = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  nationalId: string;
+  birthDate?: string;
+  classId?: string;
+  tags?: string[];
+  status?: 'active' | 'inactive';
+};
+
 export type ApiErrorBody = {
   error: { code: string; message: string; details?: { field: string; message: string }[] };
 };
@@ -117,6 +128,29 @@ export type GradeFeedback = {
   text: string;
   authorId: string;
   createdAt: string;
+};
+
+export type TranscriptSubject = {
+  subjectId: string;
+  finalScore: number | null;
+  /** Display-only mock field; not part of the Transcript contract. */
+  subjectName?: string;
+  /** Display-only mock field; not part of the Transcript contract. */
+  missingCount?: number;
+};
+
+export type Transcript = {
+  id: string;
+  studentId: string;
+  classId: string;
+  termId: string;
+  version: number;
+  subjects: TranscriptSubject[];
+  homeroomNote: string | null;
+  generatedBy: string;
+  createdAt: string;
+  /** Display-only mock field; not part of the Transcript contract. */
+  homeroomTeacher?: string;
 };
 
 export type GradeChange = {
