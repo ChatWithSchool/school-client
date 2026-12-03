@@ -11,6 +11,7 @@ import {
   Alert,
   Button,
   Card,
+  EmptyState,
   PageHeader,
   Select,
   Table,
@@ -165,11 +166,11 @@ export default function G06GradeWeights() {
     );
   if (terms.isLoading || subjects.isLoading || classes.isLoading) return <LoadingSkeleton />;
   if (!availableTerms.length)
-    return <p className="text-body text-fg-secondary">לא הוגדרו מחציות לשנת הלימודים.</p>;
+    return <EmptyState variant="first-use" title="לא הוגדרו מחציות לשנת הלימודים." text="" />;
   if (!availableSubjects.length)
-    return <p className="text-body text-fg-secondary">לא הוגדרו מקצועות במערכת.</p>;
+    return <EmptyState variant="first-use" title="לא הוגדרו מקצועות במערכת." text="" />;
   if (!gradeOptions.length)
-    return <p className="text-body text-fg-secondary">לא הוגדרו כיתות במערכת.</p>;
+    return <EmptyState variant="first-use" title="לא הוגדרו כיתות במערכת." text="" />;
 
   return (
     <div className="flex flex-col gap-6">
@@ -215,7 +216,7 @@ export default function G06GradeWeights() {
       {!skip && isLoading && <LoadingSkeleton rows={4} />}
 
       {!skip && !isLoading && !isError && rows.length === 0 && (
-        <p className="text-body text-fg-secondary">לא נמצאו משקלים לבחירה זו.</p>
+        <EmptyState variant="no-results" title="לא נמצאו משקלים לבחירה זו." text="" />
       )}
 
       {!skip && !isLoading && !isError && rows.length > 0 && (
