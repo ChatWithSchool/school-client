@@ -3,14 +3,6 @@ export type Page<T> = { items: T[]; total: number; page: number; size: number };
 /** A list without paging (the *List schemas in the contract). */
 export type List<T> = { items: T[] };
 
-export type SchoolClass = {
-  id: string;
-  name: string;
-  grade: string;
-  homeroomTeacherId?: string;
-  studentCount?: number;
-};
-
 export type Student = {
   id: string;
   firstName: string;

@@ -15,12 +15,6 @@ export function getMissingGrades(subjects: TranscriptSubject[]) {
     .filter((subject) => subject.missingCount > 0);
 }
 
-export function getTranscriptSelectionMode(classId: string, studentId: string) {
-  if (studentId) return 'student';
-  if (classId) return 'class';
-  return 'none';
-}
-
 export function canPrintTranscript(
   transcriptCount: number,
   expectedCount: number,

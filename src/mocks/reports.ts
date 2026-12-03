@@ -88,13 +88,4 @@ export const reportHandlers = [
     };
     return HttpResponse.json(transcript);
   }),
-
-  http.post('*/api/reports/transcripts/bulk', async ({ request }) => {
-    const a = authz(request, 'G07', 'write');
-    if (a.res) return a.res;
-    const body = (await request.json()) as { classId: string; term: string };
-    const students = shared.students.filter((s) => s.classId === body.classId);
-    if (!students.length) return err(404, 'NOT_FOUND', 'הכיתה לא נמצאה');
-    return HttpResponse.json({ count: students.length, classId: body.classId, term: body.term });
-  }),
 ];
