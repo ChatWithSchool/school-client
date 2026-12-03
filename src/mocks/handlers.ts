@@ -22,6 +22,7 @@ import { studentsImportHandlers } from './studentsImport';
 import { studentTransferHandlers } from './studentTransfer';
 import { subjectsAssignmentsHandlers } from './subjectsAssignments';
 import { teachingHandlers } from './teaching';
+import { usersHandlers } from './users';
 import { institutionHandlers } from './institutions';
 
 /**
@@ -239,6 +240,7 @@ export const handlers = [
       assignedBy: userOf(request)?.email ?? '',
     });
   }),
+  ...usersHandlers,
   ...eventHandlers,
   ...institutionHandlers,
   ...sharedHandlers,
