@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw';
 import type { Announcement } from '../api/types';
 import { assessmentHandlers } from './assessments';
 import { eventHandlers } from './events';
+import { studentFormHandlers } from './studentForm';
 import {
   DEMO_PASSWORD,
   USERS,
@@ -23,6 +24,7 @@ import { studentTransferHandlers } from './studentTransfer';
 import { subjectsAssignmentsHandlers } from './subjectsAssignments';
 import { teachingHandlers } from './teaching';
 import { reportHandlers } from './reports';
+import { gradingHandlers } from './grading';
 import { institutionHandlers } from './institutions';
 
 /**
@@ -240,6 +242,8 @@ export const handlers = [
       assignedBy: userOf(request)?.email ?? '',
     });
   }),
+  ...studentFormHandlers,
+
   ...eventHandlers,
   ...institutionHandlers,
   ...sharedHandlers,
@@ -248,6 +252,7 @@ export const handlers = [
   ...assessmentHandlers,
   ...reportHandlers,
   ...gradeHandlers,
+  ...gradingHandlers,
   ...studentsImportHandlers,
   ...studentTransferHandlers,
 ];
