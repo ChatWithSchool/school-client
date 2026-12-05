@@ -1,8 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useGetMeQuery } from '../../api/authApi';
-import { useAppSelector } from '../../app/hooks';
+import { errorMessage, fieldErrors } from '../../api/errors';
+import {
+  useCreateStudentNoteMutation,
+  useListStudentNotesQuery,
+  type NoteSeverity,
+  type NoteType,
+  type StudentNote,
+} from '../../api/studentNotesApi';
 import { Icon } from '../../components/Icon';
+import { ErrorState, ForbiddenState } from '../../components/StateViews';
 import {
   Avatar,
   Badge,
@@ -14,27 +21,39 @@ import {
   Select,
   Table,
   TextArea,
-  TextField,
   useToast,
 } from '../../components/ui';
+import { canWrite, usePermission } from '../../features/auth/usePermission';
 import { pathFor } from '../../routes/screens';
-import { text } from '../../styles/recipes';
-import { DEFAULT_STUDENT_ID, findStudent, fullName } from '../S03-student-card/mock';
-import { studentCardPath } from '../S03-student-card/paths';
-import {
-  KIND_LABEL,
-  notesFor,
-  shortDate,
-  todayIso,
-  type BehaviorNote,
-  type NoteKind,
-} from './mock';
+import { btn, text } from '../../styles/recipes';
 
-const KIND_TONE: Record<NoteKind, 'success' | 'warning' | 'neutral'> = {
+const TYPE_LABEL: Record<NoteType, string> = {
+  positive: 'חיובי',
+  discipline: 'משמעת',
+  other: 'אחר',
+};
+const TYPE_TONE: Record<NoteType, 'success' | 'warning' | 'neutral'> = {
   positive: 'success',
   discipline: 'warning',
   other: 'neutral',
 };
+const SEVERITY_LABEL: Record<NoteSeverity, string> = {
+  low: 'נמוכה',
+  medium: 'בינונית',
+  high: 'גבוהה',
+};
+
+const dayAndMonth = new Intl.DateTimeFormat('he-IL', {
+  day: '2-digit',
+  month: '2-digit',
+  timeZone: 'Asia/Jerusalem',
+});
+/** 2026-10-16T08:00:00Z -> 16.10 (the date of the note is its creation date) */
+function shortDate(iso: string): string {
+  const parts = dayAndMonth.formatToParts(new Date(iso));
+  const part = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+  return `${part('day')}.${part('month')}`;
+}
 
 type Props = {
   /** Set by the student card (S03) when this screen is shown inside its "behavior notes" tab. */
@@ -49,77 +68,89 @@ type Props = {
  */
 export default function Screen({ studentId, embedded = false }: Props) {
   const [params] = useSearchParams();
-  const id = studentId ?? params.get('student') ?? DEFAULT_STUDENT_ID;
+  const id = studentId ?? params.get('student');
+  if (!id) {
+    return (
+      <EmptyState
+        variant="first-use"
+        title="לא נבחר תלמיד"
+        text="הערות התנהגות נפתחות מכרטיס התלמיד."
+        action={
+          <Link to={pathFor('S01')} className={btn.secondary}>
+            לרשימת התלמידים
+          </Link>
+        }
+      />
+    );
+  }
   // key: switching to another student starts from that student's notes and an empty form
   return <BehaviorNotes key={id} studentId={id} embedded={embedded} />;
 }
 
 function BehaviorNotes({ studentId, embedded }: { studentId: string; embedded: boolean }) {
   const toast = useToast();
-  const token = useAppSelector((s) => s.auth.token);
-  const { data: me } = useGetMeQuery(undefined, { skip: !token });
-  // a read-only role sees the list but not the form
-  const readOnly = me?.permissions.S06 === 'read';
-  const authorName = me ? `${me.user.firstName} ${me.user.lastName}` : 'אני';
+  const level = usePermission('S06');
+  const writable = canWrite(level);
+  const { data, isLoading, isError, error, refetch } = useListStudentNotesQuery(studentId);
+  const [create, { isLoading: saving, error: saveError }] = useCreateStudentNoteMutation();
+  const serverErrors = fieldErrors(saveError);
 
-  const student = findStudent(studentId);
-  const [notes, setNotes] = useState<BehaviorNote[]>(() => notesFor(studentId));
-
-  const [kind, setKind] = useState<NoteKind | ''>('');
-  const [severity, setSeverity] = useState('');
+  const [type, setType] = useState<NoteType | ''>('');
+  const [severity, setSeverity] = useState<NoteSeverity | ''>('');
   const [description, setDescription] = useState('');
   const [visibleToParent, setVisibleToParent] = useState(false);
-  const [errors, setErrors] = useState<{ kind?: string; description?: string }>({});
-
+  const [clientErrors, setClientErrors] = useState<{ type?: string; text?: string }>({});
   // stand-alone (S06): the form is always shown. Inside S03 (S03.3): it opens with the add button
   const [formOpen, setFormOpen] = useState(!embedded);
 
   const formRef = useRef<HTMLFormElement>(null);
-  const kindRef = useRef<HTMLButtonElement>(null);
+  const typeRef = useRef<HTMLButtonElement>(null);
 
   const goToForm = () => {
     setFormOpen(true);
     formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    kindRef.current?.focus();
+    typeRef.current?.focus();
   };
-
   // the form of the embedded version is not in the page until it is opened
   useEffect(() => {
-    if (embedded && formOpen) kindRef.current?.focus();
+    if (embedded && formOpen) typeRef.current?.focus();
   }, [embedded, formOpen]);
 
   const reset = () => {
-    setKind('');
+    setType('');
     setSeverity('');
     setDescription('');
     setVisibleToParent(false);
-    setErrors({});
+    setClientErrors({});
     if (embedded) setFormOpen(false);
   };
 
-  const submit = (e: FormEvent) => {
+  async function submit(e: FormEvent) {
     e.preventDefault();
-    const next: typeof errors = {};
-    if (!kind) next.kind = 'יש לבחור סוג הערה';
-    if (!description.trim()) next.description = 'יש למלא תיאור';
-    setErrors(next);
-    if (next.kind || next.description || !kind) return;
+    const next: typeof clientErrors = {};
+    if (!type) next.type = 'יש לבחור סוג הערה';
+    if (!description.trim()) next.text = 'חובה תיאור';
+    setClientErrors(next);
+    if (next.type || next.text || !type) return;
+    try {
+      await create({
+        studentId,
+        type,
+        severity: severity || null,
+        text: description.trim(),
+        visibleToParent,
+      }).unwrap();
+      reset();
+      toast({ tone: 'success', message: 'ההערה נשמרה' });
+    } catch {
+      /* the field errors and the message are shown from saveError */
+    }
+  }
 
-    const note: BehaviorNote = {
-      id: `n-${Date.now()}`,
-      date: todayIso(),
-      kind,
-      severity: severity.trim(),
-      authorName,
-      visibleToParent,
-      description: description.trim(),
-    };
-    setNotes((current) => [note, ...current]); // every note carries its author and date
-    reset();
-    toast({ tone: 'success', message: 'ההערה נשמרה' });
-  };
+  // the server answers 403 when the role has no access to this screen
+  if ((error as { status?: number } | undefined)?.status === 403) return <ForbiddenState />;
 
-  const addButton = !readOnly && !(embedded && formOpen) && (
+  const addButton = writable && !(embedded && formOpen) && (
     <Button icon="trailing" iconName="plus" onClick={goToForm}>
       הוספת הערה
     </Button>
@@ -131,94 +162,104 @@ function BehaviorNotes({ studentId, embedded }: { studentId: string; embedded: b
         <PageHeader
           breadcrumbs={[{ label: 'תלמידים', to: pathFor('S01') }, { label: 'הערות התנהגות' }]}
           title="הערות התנהגות"
-          subtitle={
-            student && (
-              <Link
-                to={studentCardPath(student.id)}
-                className="text-primary-600 hover:text-primary-700 hover:underline"
-              >
-                {fullName(student)} · {student.classLabel}
-              </Link>
-            )
-          }
           actions={addButton}
         />
       )}
 
       <Card>
         <h2 className={`${text.h3} mb-4`}>{embedded ? 'הערות התנהגות' : 'רשימה'}</h2>
-        <Table
-          caption="רשימת הערות התנהגות"
-          rows={notes}
-          getRowId={(row) => row.id}
-          empty={
-            <EmptyState
-              variant="first-use"
-              title="עוד לא נרשמו הערות התנהגות"
-              text="הערה ראשונה שתתועד תופיע כאן."
-            />
-          }
-          columns={[
-            { key: 'date', header: 'תאריך', numeric: true, cell: (row) => shortDate(row.date) },
-            {
-              key: 'kind',
-              header: 'סוג',
-              cell: (row) => (
-                <Badge tone={KIND_TONE[row.kind]}>{KIND_LABEL[row.kind]}</Badge>
-              ),
-            },
-            { key: 'severity', header: 'חומרה', cell: (row) => row.severity || '—' },
-            {
-              key: 'author',
-              header: 'נכתב ע"י',
-              cell: (row) => (
-                <span className="flex items-center gap-2">
-                  <Avatar name={row.authorName} size="S" />
-                  <span className="text-body-strong">{row.authorName}</span>
-                </span>
-              ),
-            },
-            {
-              key: 'visible',
-              header: 'נראה להורה',
-              cell: (row) =>
-                row.visibleToParent ? (
-                  <Icon name="check" className="text-success-700" label="כן" />
-                ) : (
-                  <span aria-label="לא">—</span>
-                ),
-            },
-          ]}
-        />
+        {isError ? (
+          <ErrorState message={errorMessage(error)} onRetry={refetch} />
+        ) : (
+          <Table<StudentNote>
+            caption="רשימת הערות התנהגות"
+            rows={data?.items}
+            loading={isLoading}
+            getRowId={(row) => row.id}
+            empty={
+              <EmptyState
+                variant="first-use"
+                title="עוד לא נרשמו הערות התנהגות"
+                text="הערה ראשונה שתתועד תופיע כאן."
+              />
+            }
+            columns={[
+              { key: 'date', header: 'תאריך', numeric: true, cell: (row) => shortDate(row.createdAt) },
+              {
+                key: 'type',
+                header: 'סוג',
+                cell: (row) => <Badge tone={TYPE_TONE[row.type]}>{TYPE_LABEL[row.type]}</Badge>,
+              },
+              {
+                key: 'severity',
+                header: 'חומרה',
+                cell: (row) => (row.severity ? SEVERITY_LABEL[row.severity] : '—'),
+              },
+              {
+                key: 'author',
+                header: 'נכתב ע"י',
+                cell: (row) =>
+                  row.authorName ? (
+                    <span className="flex items-center gap-2">
+                      <Avatar name={row.authorName} size="S" />
+                      <span className="text-body-strong">{row.authorName}</span>
+                    </span>
+                  ) : (
+                    '—'
+                  ),
+              },
+              {
+                key: 'visible',
+                header: 'נראה להורה',
+                cell: (row) =>
+                  row.visibleToParent ? (
+                    <Icon name="check" className="text-success-700" label="כן" />
+                  ) : (
+                    <span aria-label="לא">—</span>
+                  ),
+              },
+            ]}
+          />
+        )}
       </Card>
 
       {embedded && addButton && <div className="flex justify-end">{addButton}</div>}
 
-      {!readOnly && formOpen && (
+      {writable && formOpen && (
         <Card>
           <form ref={formRef} onSubmit={submit} noValidate aria-label="הערה חדשה">
             <h2 className={`${text.h3} mb-4`}>הערה חדשה</h2>
+            {saveError && !Object.keys(serverErrors).length && (
+              <div className="mb-4">
+                <ErrorState message={errorMessage(saveError)} />
+              </div>
+            )}
             <div className="grid gap-4 md:grid-cols-2">
-              <TextField
+              <Select
                 label="חומרה"
+                placeholder="בחירה"
                 value={severity}
-                onChange={(e) => setSeverity(e.target.value)}
-                placeholder="הקלידי כאן"
+                onValueChange={(v) => setSeverity(v as NoteSeverity)}
+                error={serverErrors.severity}
+                options={(Object.keys(SEVERITY_LABEL) as NoteSeverity[]).map((s) => ({
+                  value: s,
+                  label: SEVERITY_LABEL[s],
+                }))}
               />
               <Select
-                ref={kindRef}
+                ref={typeRef}
                 label="סוג"
                 required
                 placeholder="בחירה"
-                value={kind}
+                value={type}
                 onValueChange={(v) => {
-                  setKind(v as NoteKind);
-                  setErrors((cur) => ({ ...cur, kind: undefined }));
+                  setType(v as NoteType);
+                  setClientErrors((cur) => ({ ...cur, type: undefined }));
                 }}
-                error={errors.kind}
-                options={(Object.keys(KIND_LABEL) as NoteKind[]).map((k) => ({
-                  value: k,
-                  label: KIND_LABEL[k],
+                error={clientErrors.type ?? serverErrors.type}
+                options={(Object.keys(TYPE_LABEL) as NoteType[]).map((t) => ({
+                  value: t,
+                  label: TYPE_LABEL[t],
                 }))}
               />
               <TextArea
@@ -226,13 +267,13 @@ function BehaviorNotes({ studentId, embedded }: { studentId: string; embedded: b
                 label="תיאור"
                 required
                 rows={3}
-                placeholder="הקלידי כאן"
+                placeholder="הקלידו כאן"
                 value={description}
                 onChange={(e) => {
                   setDescription(e.target.value);
-                  setErrors((cur) => ({ ...cur, description: undefined }));
+                  setClientErrors((cur) => ({ ...cur, text: undefined }));
                 }}
-                error={errors.description}
+                error={clientErrors.text ?? serverErrors.text}
               />
               <Checkbox
                 className="md:col-span-2"
@@ -245,7 +286,9 @@ function BehaviorNotes({ studentId, embedded }: { studentId: string; embedded: b
               <Button variant="secondary" onClick={reset}>
                 {embedded ? 'ביטול' : 'ניקוי'}
               </Button>
-              <Button type="submit">שמירת הערה</Button>
+              <Button type="submit" disabled={saving}>
+                שמירת הערה
+              </Button>
             </div>
           </form>
         </Card>
