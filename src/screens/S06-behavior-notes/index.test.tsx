@@ -107,3 +107,5 @@ describe('S06 behavior notes screen', () => {
     expect(await screen.findByText('לא נבחר תלמיד')).toBeInTheDocument();
   });
 });
+
+
