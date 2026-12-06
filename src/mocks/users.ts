@@ -13,17 +13,91 @@ const ROLE_KEYS: RoleKey[] = [
   'student',
 ];
 
-/** Demo data for A04. The write handlers change it in place. */
-export const mockUsers: UserAccount[] = [
-  { id: 'u1', firstName: 'יובל', lastName: 'מזרחי', email: 'yuval.mizrahi@school.example', roles: ['management'], status: 'active', lastLoginAt: '2026-12-01T08:15:00.000Z' },
-  { id: 'u2', firstName: 'נועה', lastName: 'כהן', email: 'noa.cohen@school.example', roles: ['management'], status: 'active', lastLoginAt: '2026-11-30T09:10:00.000Z' },
-  { id: 'u3', firstName: 'דנה', lastName: 'לוי', email: 'dana.levi@school.example', roles: ['secretary'], status: 'active', lastLoginAt: '2026-11-29T10:02:00.000Z' },
-  { id: 'u4', firstName: 'יעל', lastName: 'אזולאי', email: 'yael.azulay@school.example', roles: ['homeroom', 'teacher'], status: 'active', lastLoginAt: '2026-11-28T07:40:00.000Z' },
-  { id: 'u5', firstName: 'מיכל', lastName: 'פרץ', email: 'michal.peretz@school.example', roles: ['teacher'], status: 'active', lastLoginAt: null },
-  { id: 'u6', firstName: 'רונית', lastName: 'גבאי', email: 'ronit.gabay@school.example', roles: ['coordinator', 'teacher'], status: 'active', lastLoginAt: '2026-11-25T12:30:00.000Z' },
-  { id: 'u7', firstName: 'שירה', lastName: 'ביטון', email: 'shira.biton@school.example', roles: ['teacher'], status: 'disabled', lastLoginAt: '2026-10-12T09:00:00.000Z' },
-  { id: 'u8', firstName: 'תמר', lastName: 'אברהם', email: 'tamar.avraham@school.example', roles: ['parent'], status: 'invited', lastLoginAt: null },
+/** The starting demo data for A04. resetUsers() brings mockUsers back to it. */
+const SEED: UserAccount[] = [
+  {
+    id: 'u1',
+    firstName: 'יובל',
+    lastName: 'מזרחי',
+    email: 'yuval.mizrahi@school.example',
+    roles: ['management'],
+    status: 'active',
+    lastLoginAt: '2026-12-01T08:15:00.000Z',
+  },
+  {
+    id: 'u2',
+    firstName: 'נועה',
+    lastName: 'כהן',
+    email: 'noa.cohen@school.example',
+    roles: ['management'],
+    status: 'active',
+    lastLoginAt: '2026-11-30T09:10:00.000Z',
+  },
+  {
+    id: 'u3',
+    firstName: 'דנה',
+    lastName: 'לוי',
+    email: 'dana.levi@school.example',
+    roles: ['secretary'],
+    status: 'active',
+    lastLoginAt: '2026-11-29T10:02:00.000Z',
+  },
+  {
+    id: 'u4',
+    firstName: 'יעל',
+    lastName: 'אזולאי',
+    email: 'yael.azulay@school.example',
+    roles: ['homeroom', 'teacher'],
+    status: 'active',
+    lastLoginAt: '2026-11-28T07:40:00.000Z',
+  },
+  {
+    id: 'u5',
+    firstName: 'מיכל',
+    lastName: 'פרץ',
+    email: 'michal.peretz@school.example',
+    roles: ['teacher'],
+    status: 'active',
+    lastLoginAt: null,
+  },
+  {
+    id: 'u6',
+    firstName: 'רונית',
+    lastName: 'גבאי',
+    email: 'ronit.gabay@school.example',
+    roles: ['coordinator', 'teacher'],
+    status: 'active',
+    lastLoginAt: '2026-11-25T12:30:00.000Z',
+  },
+  {
+    id: 'u7',
+    firstName: 'שירה',
+    lastName: 'ביטון',
+    email: 'shira.biton@school.example',
+    roles: ['teacher'],
+    status: 'disabled',
+    lastLoginAt: '2026-10-12T09:00:00.000Z',
+  },
+  {
+    id: 'u8',
+    firstName: 'תמר',
+    lastName: 'אברהם',
+    email: 'tamar.avraham@school.example',
+    roles: ['parent'],
+    status: 'invited',
+    lastLoginAt: null,
+  },
 ];
+
+const fresh = () => SEED.map((u) => ({ ...u, roles: [...u.roles] }));
+
+/** The live demo data. The write handlers change it in place. */
+export const mockUsers: UserAccount[] = fresh();
+
+/** Puts the demo data back to the seed (call it in afterEach of a test). */
+export function resetUsers() {
+  mockUsers.splice(0, mockUsers.length, ...fresh());
+}
 
 const activeManagers = () =>
   mockUsers.filter((u) => u.status === 'active' && u.roles.includes('management')).length;
