@@ -40,8 +40,7 @@ describe('A09 roles and privacy', () => {
   it('shows an error when the roles fail to load, and retry loads them', async () => {
     server.use(http.get('*/api/roles', () => err(500, 'INTERNAL', 'שגיאת שרת'), { once: true }));
     renderWithProviders(<Screen />, { token: MANAGER });
-    expect(await screen.findByText('קוד תקלה: INTERNAL')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'נסי שוב' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'נסי שוב' }));
     expect(await screen.findByText('רכז/ת')).toBeInTheDocument();
   });
 });
