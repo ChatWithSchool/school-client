@@ -1,3 +1,4 @@
+import { useGetMeQuery } from '../../api/authApi';
 import { errorMessage } from '../../api/errors';
 import {
   useListRolesQuery,
@@ -8,6 +9,7 @@ import {
 } from '../../api/rolesApi';
 import { ErrorState, ForbiddenState } from '../../components/StateViews';
 import { Badge, EmptyState, PageHeader, Table, Tabs, type TableColumn } from '../../components/ui';
+import { usePermission } from '../../features/auth/usePermission';
 
 const INFO_LABEL: Record<InfoType, string> = {
   attendance: 'נוכחות',
@@ -58,10 +60,14 @@ const visibilityColumns: TableColumn<VisibilitySetting>[] = [
 ];
 
 export default function Screen() {
-  const roles = useListRolesQuery();
-  const visibility = useListVisibilityQuery();
+  const level = usePermission('A09');
+  const { data: me } = useGetMeQuery(undefined);
+  // wait for the permissions; without A09 the screen sends no requests
+  const skip = !me || !level;
+  const roles = useListRolesQuery(undefined, { skip });
+  const visibility = useListVisibilityQuery(undefined, { skip });
 
-  if (is403(roles.error) || is403(visibility.error)) return <ForbiddenState />;
+  if ((me && !level) || is403(roles.error) || is403(visibility.error)) return <ForbiddenState />;
 
   const rolesTab = roles.isError ? (
     <ErrorState message={errorMessage(roles.error)} onRetry={roles.refetch} />
@@ -71,8 +77,14 @@ export default function Screen() {
       columns={roleColumns}
       rows={roles.data?.items}
       getRowId={(r) => r.id}
-      loading={roles.isLoading}
-      empty={<EmptyState variant="first-use" title="אין עדיין תפקידים" text="התפקידים של המוסד יופיעו כאן." />}
+      loading={skip || roles.isLoading}
+      empty={
+        <EmptyState
+          variant="first-use"
+          title="אין עדיין תפקידים"
+          text="התפקידים של המוסד יופיעו כאן."
+        />
+      }
     />
   );
 
@@ -84,9 +96,13 @@ export default function Screen() {
       columns={visibilityColumns}
       rows={visibility.data?.items}
       getRowId={(v) => v.id}
-      loading={visibility.isLoading}
+      loading={skip || visibility.isLoading}
       empty={
-        <EmptyState variant="first-use" title="אין עדיין הגדרות נראות" text="ברירות המחדל יופיעו כאן." />
+        <EmptyState
+          variant="first-use"
+          title="אין עדיין הגדרות נראות"
+          text="ברירות המחדל יופיעו כאן."
+        />
       }
     />
   );
