@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useGetMeQuery } from '../../api/authApi';
 import { errorMessage } from '../../api/errors';
 import type { RoleKey } from '../../api/types';
 import {
@@ -10,6 +12,7 @@ import {
 } from '../../api/usersApi';
 import { ErrorState, ForbiddenState } from '../../components/StateViews';
 import {
+  Alert,
   Badge,
   Button,
   EmptyState,
@@ -49,6 +52,8 @@ type ErrorArg = Parameters<typeof errorMessage>[0];
 export default function Screen() {
   const level = usePermission('A04');
   const writable = canWrite(level);
+  const navigate = useNavigate();
+  const { data: me } = useGetMeQuery(undefined);
 
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
@@ -65,6 +70,7 @@ export default function Screen() {
     q: q || undefined,
     role: role === ALL ? undefined : role,
     status: status === ALL ? undefined : status,
+    // the server returns 25 rows by default; the screen shows the whole list
     size: 100,
   });
 
@@ -81,6 +87,7 @@ export default function Screen() {
   if ((error as { status?: number } | undefined)?.status === 403) return <ForbiddenState />;
 
   const filtersOn = q !== '' || role !== ALL || status !== ALL;
+  const isMe = (u: UserAccount) => me?.user.email === u.email;
 
   function openRoles(u: UserAccount) {
     setRoleTarget(u);
@@ -147,7 +154,8 @@ export default function Screen() {
           <Button size="S" variant="secondary" onClick={() => openRoles(u)}>
             שינוי תפקיד
           </Button>
-          {u.status !== 'disabled' && (
+          {/* a manager cannot deactivate themselves (the server blocks it too) */}
+          {u.status !== 'disabled' && !isMe(u) && (
             <Button
               size="S"
               variant="ghost"
@@ -166,7 +174,15 @@ export default function Screen() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="משתמשים" subtitle="המשתמשים של המוסד, התפקידים והסטטוס שלהם" />
+      <PageHeader
+        title="משתמשים"
+        subtitle="המשתמשים של המוסד, התפקידים והסטטוס שלהם"
+        actions={
+          writable ? (
+            <Button onClick={() => navigate('/settings/a07')}>הזמנת משתמש</Button>
+          ) : undefined
+        }
+      />
 
       <div className="flex flex-wrap items-end gap-3">
         <SearchField
@@ -260,7 +276,7 @@ export default function Screen() {
         confirmVariant="danger"
         onConfirm={confirmDeactivate}
       >
-        {offError && <ErrorState message={offError} />}
+        {offError && <Alert tone="danger">{offError}</Alert>}
       </Modal>
     </div>
   );
