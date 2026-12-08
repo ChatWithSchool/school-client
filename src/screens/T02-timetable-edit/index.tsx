@@ -21,6 +21,7 @@ import {
   Alert,
   Button,
   Card,
+  EmptyState,
   LessonBlock,
   Modal,
   PageHeader,
@@ -296,11 +297,18 @@ export default function TimetableEditScreen() {
         />
       </div>
 
+      {/* מצב ריק (EmptyState): הרשת נשארת גלויה מתחת, כדי שאפשר יהיה ללחוץ על משבצת */}
       {classLessons.length === 0 && (
-        <Alert tone="info">
-          עדיין אין שיעורים לכיתה {nameOf.class(shownClassId)}. לחיצה על משבצת בטבלה פותחת שיעור
-          חדש.
-        </Alert>
+        <EmptyState
+          variant="first-use"
+          title={`עדיין אין שיעורים לכיתה ${nameOf.class(shownClassId)}`}
+          text="אפשר ללחוץ על משבצת בטבלה, או להתחיל מהשיעור הראשון ביום ראשון."
+          action={
+            <Button type="button" variant="primary" onClick={() => startNew(0, 1)}>
+              הוספת שיעור
+            </Button>
+          }
+        />
       )}
 
       {/* רשת מערכת השעות */}

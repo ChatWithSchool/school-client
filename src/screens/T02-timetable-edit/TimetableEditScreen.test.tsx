@@ -70,6 +70,13 @@ describe('TimetableEditScreen (T02)', () => {
     const user = await renderScreen();
     await showClass(user, 'ט1');
     expect(screen.getByText(/עדיין אין שיעורים לכיתה ט1/)).toBeInTheDocument();
+
+    // the button opens a new lesson on Sunday, period 1, and the grid stays visible
+    await user.click(screen.getByRole('button', { name: 'הוספת שיעור' }));
+    expect(screen.getByRole('button', { name: /יום ראשון, שיעור 1: משבצת פנויה/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 
   test('shows a validation error when required fields are missing', async () => {
