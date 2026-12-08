@@ -155,7 +155,16 @@ export const handlers = [
         firstName: u.firstName,
         lastName: u.lastName,
         email: u.email,
+        institutionId: MOCK_INSTITUTION.id,
         roles: u.roles,
+        // the student herself, or a parent's children (by the guardian's email in the mock)
+        students: shared.students
+          .filter(
+            (s) =>
+              s.userId === u.email ||
+              s.guardians.some((g) => g.email?.toLowerCase() === u.email),
+          )
+          .map((s) => ({ id: s.id, firstName: s.firstName, lastName: s.lastName })),
       },
       permissions: permissionsFor(u.roles),
       landing: landingFor(u.roles),
