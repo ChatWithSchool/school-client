@@ -1,11 +1,15 @@
 import { apiSlice } from './apiSlice';
+import type { TeachingTeacher } from './subjectsAssignmentsApi';
 import type { Lesson, List, Page, Room } from './types';
 
-/** A lesson before it is saved: the server gives it the id. */
+/** A lesson before it is saved: the server gives it the id (LessonInput in openapi.yaml). */
 export type LessonInput = Omit<Lesson, 'id'>;
 
-/** The body of POST /lessons/validate. `id` is the lesson being edited, so it is not checked against itself. */
-export type LessonValidateInput = LessonInput & { id?: string };
+/**
+ * ValidateLessonRequest in openapi.yaml. `lessonId` is sent when editing, so the lesson is not
+ * checked against itself.
+ */
+export type LessonValidateInput = LessonInput & { lessonId?: string };
 
 /** LessonValidation in openapi.yaml. */
 export type LessonConflictType = 'teacher' | 'class' | 'room' | 'room_inactive';
@@ -26,6 +30,11 @@ export const lessonsApi = apiSlice.injectEndpoints({
     // T02 · the rooms to choose from (GET /rooms is in mocks/shared)
     listLessonRooms: build.query<Page<Room>, void>({
       query: () => '/rooms',
+    }),
+    // T02 · only teachers can be given a lesson; the server filters by role
+    listLessonTeachers: build.query<Page<TeachingTeacher>, void>({
+      query: () => ({ url: '/staff', params: { role: 'teacher' } }),
+      providesTags: ['Staff'],
     }),
     validateLesson: build.mutation<LessonValidation, LessonValidateInput>({
       query: (body) => ({ url: '/lessons/validate', method: 'POST', body }),
@@ -48,6 +57,7 @@ export const lessonsApi = apiSlice.injectEndpoints({
 export const {
   useListLessonsQuery,
   useListLessonRoomsQuery,
+  useListLessonTeachersQuery,
   useValidateLessonMutation,
   useCreateLessonMutation,
   useUpdateLessonMutation,

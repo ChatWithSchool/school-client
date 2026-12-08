@@ -5,6 +5,7 @@ import {
   useCreateLessonMutation,
   useDeleteLessonMutation,
   useListLessonRoomsQuery,
+  useListLessonTeachersQuery,
   useListLessonsQuery,
   useUpdateLessonMutation,
   useValidateLessonMutation,
@@ -12,12 +13,7 @@ import {
   type LessonConflictType,
   type LessonInput,
 } from '../../api/lessonsApi';
-import {
-  useListClassesQuery,
-  useListSubjectsQuery,
-  useListTeachersQuery,
-  type TeachingTeacher,
-} from '../../api/subjectsAssignmentsApi';
+import { useListClassesQuery, useListSubjectsQuery } from '../../api/subjectsAssignmentsApi';
 import type { Lesson } from '../../api/types';
 import { useAppSelector } from '../../app/hooks';
 import { ErrorState, ForbiddenState, LoadingSkeleton } from '../../components/StateViews';
@@ -36,7 +32,8 @@ import { canWrite, usePermission } from '../../features/auth/usePermission';
 
 /** dayOfWeek in the contract: 0 = Sunday ... 5 = Friday */
 const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי'];
-const PERIODS = [1, 2, 3, 4, 5, 6, 7, 8];
+/** period in the contract: 1 to 10 */
+const PERIODS = Array.from({ length: 10 }, (_, i) => i + 1);
 
 const DAY_OPTIONS = DAYS.map((d, i) => ({ value: String(i), label: `יום ${d}` }));
 const PERIOD_OPTIONS = PERIODS.map((p) => ({ value: String(p), label: `שיעור ${p}` }));
@@ -75,9 +72,6 @@ const EMPTY_FORM: Form = {
   period: '',
 };
 
-/** /staff returns all the staff; only teachers can be given a lesson. */
-type StaffMember = TeachingTeacher & { roles?: string[] };
-
 export default function TimetableEditScreen() {
   const token = useAppSelector((s) => s.auth.token);
   const { isLoading: meLoading } = useGetMeQuery(undefined, { skip: !token });
@@ -89,7 +83,7 @@ export default function TimetableEditScreen() {
   const lessonsQuery = useListLessonsQuery(undefined, skip);
   const classesQuery = useListClassesQuery(undefined, skip);
   const subjectsQuery = useListSubjectsQuery(undefined, skip);
-  const teachersQuery = useListTeachersQuery(undefined, skip);
+  const teachersQuery = useListLessonTeachersQuery(undefined, skip);
   const roomsQuery = useListLessonRoomsQuery(undefined, skip);
 
   const [validateLesson, { isLoading: validating }] = useValidateLessonMutation();
@@ -148,9 +142,7 @@ export default function TimetableEditScreen() {
   const lessons = lessonsQuery.data?.items ?? [];
   const classes = classesQuery.data?.items ?? [];
   const subjects = subjectsQuery.data?.items ?? [];
-  const teachers = ((teachersQuery.data?.items ?? []) as StaffMember[]).filter(
-    (t) => !t.roles || t.roles.includes('teacher'),
-  );
+  const teachers = teachersQuery.data?.items ?? [];
   const rooms = roomsQuery.data?.items ?? [];
 
   const shownClassId = viewClassId || classes[0]?.id || '';
@@ -192,6 +184,8 @@ export default function TimetableEditScreen() {
 
   const conflictIds = new Set(conflicts.map((c) => c.lessonId).filter(Boolean));
   const saving = validating || creating || updating;
+  /** something was chosen in the form, so "ביטול" has something to clear */
+  const hasValues = Object.values(form).some(Boolean);
 
   const clearMessages = () => {
     setMissing([]);
@@ -250,7 +244,7 @@ export default function TimetableEditScreen() {
 
     try {
       // קודם בודקים התנגשויות, ורק אם אין שומרים
-      const check = await validateLesson({ ...input, id: editing?.id }).unwrap();
+      const check = await validateLesson({ ...input, lessonId: editing?.id }).unwrap();
       if (!check.ok) {
         setConflicts(check.conflicts);
         return;
@@ -469,7 +463,7 @@ export default function TimetableEditScreen() {
               מחיקת שיעור
             </Button>
           )}
-          {(editing || form !== EMPTY_FORM) && (
+          {(editing || hasValues) && (
             <Button type="button" variant="secondary" onClick={resetForm} disabled={saving}>
               ביטול
             </Button>

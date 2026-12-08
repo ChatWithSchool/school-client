@@ -9,7 +9,8 @@ import { CLASSES, STAFF, SUBJECTS, shared } from './shared';
 
 const DAY_NAMES = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי'];
 
-type LessonBody = Partial<Omit<Lesson, 'id'>> & { id?: string };
+/** LessonInput, or ValidateLessonRequest with the lessonId of the lesson being edited. */
+type LessonBody = Partial<Omit<Lesson, 'id'>> & { lessonId?: string };
 type Detail = { field: string; message: string };
 
 const className = (id: string) => CLASSES.find((c) => c.id === id)?.name ?? id;
@@ -101,9 +102,8 @@ function conflictsOf(lesson: Omit<Lesson, 'id'>, selfId?: string): LessonConflic
 const invalid = (details: Detail[]) =>
   err(400, 'VALIDATION_ERROR', 'הנתונים שנשלחו אינם תקינים', details);
 
-/** A save with a conflict is refused, with the first conflict as the message. */
-const conflict = (conflicts: LessonConflict[]) =>
-  err(400, 'VALIDATION_ERROR', conflicts[0].message);
+/** A save with a conflict (an inactive room too) is refused with 409, as in the contract. */
+const conflict = (conflicts: LessonConflict[]) => err(409, 'CONFLICT', conflicts[0].message);
 
 let nextId = 1;
 
@@ -114,7 +114,7 @@ export const lessonHandlers = [
     const body = await readBody(request);
     const parsed = parse(body);
     if ('details' in parsed) return invalid(parsed.details);
-    const conflicts = conflictsOf(parsed.lesson, body.id);
+    const conflicts = conflictsOf(parsed.lesson, body.lessonId);
     return HttpResponse.json({ ok: conflicts.length === 0, conflicts });
   }),
 
