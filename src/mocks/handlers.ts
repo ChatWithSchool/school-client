@@ -145,6 +145,26 @@ export const handlers = [
       landing: landingFor(user.roles),
     });
   }),
+  http.post('*/api/auth/forgot', async ({ request }) => {
+    const { email } = (await request.json()) as { email?: string };
+    if (!email?.trim() || !email.includes('@'))
+      return err(400, 'VALIDATION_ERROR', 'הנתונים שנשלחו אינם תקינים', [
+        { field: 'email', message: 'נא להזין כתובת אימייל תקינה' },
+      ]);
+    // Deliberately identical for registered and unregistered addresses.
+    console.info(`[mock reset email] link: /forgot-password?token=demo-valid for ${email.trim()}`);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.post('*/api/auth/reset', async ({ request }) => {
+    const { token, password } = (await request.json()) as { token?: string; password?: string };
+    if (token !== 'demo-valid')
+      return err(400, 'RESET_TOKEN_INVALID', 'קישור האיפוס פג תוקף או שכבר נעשה בו שימוש');
+    if (!password || password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password))
+      return err(400, 'VALIDATION_ERROR', 'הסיסמה אינה עומדת במדיניות', [
+        { field: 'password', message: 'לפחות 8 תווים, אות באנגלית וספרה' },
+      ]);
+    return new HttpResponse(null, { status: 204 });
+  }),
 
   http.get('*/api/auth/me', ({ request }) => {
     const u = userOf(request);
