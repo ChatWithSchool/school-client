@@ -1,143 +1,167 @@
-import { render, screen } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { BrowserRouter } from 'react-router-dom';
+import { STAFF } from '../../mocks/shared';
+import { renderWithProviders } from '../../test/utils';
 import TimetableEditScreen from './index';
-import {
-  DAYS,
-  HOURS,
-  INITIAL_LESSONS,
-  SUBJECT_OPTIONS,
-  CLASS_OPTIONS,
-  TEACHER_OPTIONS,
-  ROOM_OPTIONS,
-} from '../../mocks/timetableData'
 
-// ה-Select של Radix צריך כמה פונקציות שחסרות ב-jsdom
-beforeAll(() => {
-  window.HTMLElement.prototype.hasPointerCapture = () => false;
-  window.HTMLElement.prototype.releasePointerCapture = () => {};
-  window.HTMLElement.prototype.scrollIntoView = () => {};
-  window.ResizeObserver =
-    window.ResizeObserver ||
-    class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    };
-});
+const MANAGER = 'mock.yuval.mizrahi@school.example';
+const TEACHER = 'mock.mor.dahan@school.example';
+const PARENT = 'mock.amit.biton@school.example';
 
-const renderScreen = () =>
-  render(
-    <BrowserRouter>
-      <TimetableEditScreen />
-    </BrowserRouter>
-  );
+// From the seed in mocks/shared: classes ז1 and ח1 have lessons on Sunday to Thursday, periods
+// 1 to 4; ט1 has none. On Sunday, period 1, ח1 has English with the English teacher in כיתה 201.
+const fullName = (i: number) => `${STAFF[i].firstName} ${STAFF[i].lastName}`;
+const ENG_TEACHER = fullName(8); // teaches ח1 on Sunday, period 1
+const FREE_TEACHER = fullName(7); // science, no lessons in the seed
 
-// ---------- עזרים ----------
-const existing = INITIAL_LESSONS[0];
+type User = ReturnType<typeof userEvent.setup>;
 
-type Option = { value: string; label: string };
-
-// ערך שונה מהקיים, כדי שרק סוג אחד של התנגשות יופעל בכל בדיקה
-const otherThan = (options: Option[], current: string) =>
-  options.find((o) => o.value !== current)!.value;
-
-const labelOf = (options: Option[], value: string) =>
-  options.find((o) => o.value === value)!.label;
-
-interface FormValues {
-  subject: string;
-  className: string;
-  teacher: string;
-  room: string;
-  day: string;
-  hour: number;
-}
-
-// בחירה ב-Select של Radix: לוחצים על ה-combobox ואז על האפשרות
-async function choose(
-  user: ReturnType<typeof userEvent.setup>,
-  field: RegExp,
-  optionLabel: string
-) {
-  await user.click(screen.getByRole('combobox', { name: field }));
-  await user.click(await screen.findByRole('option', { name: optionLabel }));
-}
-
-async function fillAndSave(values: FormValues) {
+async function renderScreen() {
   const user = userEvent.setup();
-  await choose(user, /מקצוע/, labelOf(SUBJECT_OPTIONS, values.subject));
-  await choose(user, /כיתה/, labelOf(CLASS_OPTIONS, values.className));
-  await choose(user, /מורה/, labelOf(TEACHER_OPTIONS, values.teacher));
-  await choose(user, /חדר/, labelOf(ROOM_OPTIONS, values.room));
-  await choose(user, /יום/, DAYS.find((d) => d === values.day)!);
-  await choose(user, /שעה/, HOURS.find((h) => h.id === values.hour)!.label);
-  await user.click(screen.getByRole('button', { name: 'שמירת שיעור' }));
+  renderWithProviders(<TimetableEditScreen />, { token: MANAGER });
+  await screen.findByRole('table');
+  return user;
 }
 
-const base = (): FormValues => ({
-  subject: SUBJECT_OPTIONS[0].value,
-  className: otherThan(CLASS_OPTIONS, existing.className),
-  teacher: otherThan(TEACHER_OPTIONS, existing.teacher),
-  room: otherThan(ROOM_OPTIONS, existing.room),
-  day: existing.day,
-  hour: Number(existing.hour),
-});
+/** Choosing in a Radix Select: open the combobox, then click the option. */
+async function choose(user: User, field: RegExp, option: string) {
+  await user.click(screen.getByRole('combobox', { name: field }));
+  await user.click(await screen.findByRole('option', { name: option }));
+}
 
-// ---------- בדיקות ----------
+async function showClass(user: User, name: string) {
+  await choose(user, /מערכת של/, `כיתה ${name}`);
+}
+
+/** Opens a new lesson on Sunday, period 1 of class ט1 (an empty week). */
+async function newLessonInEmptyClass(user: User) {
+  await showClass(user, 'ט1');
+  await user.click(screen.getByRole('button', { name: /יום ראשון, שיעור 1: משבצת פנויה/ }));
+}
+
+async function fillLesson(user: User, v: { subject: string; teacher: string; room: string }) {
+  await choose(user, /מקצוע/, v.subject);
+  await choose(user, /מורה/, v.teacher);
+  await choose(user, /חדר/, v.room);
+}
+
+const save = (user: User) => user.click(screen.getByRole('button', { name: /^שמירת/ }));
+
 describe('TimetableEditScreen (T02)', () => {
-  test('renders timetable edit screen and main title', () => {
-    renderScreen();
-    expect(screen.getByRole('heading', { name: /עריכת מערכת שעות/i })).toBeInTheDocument();
+  test('shows the header, the grid and the lesson form', async () => {
+    await renderScreen();
+    expect(screen.getByRole('heading', { level: 1, name: 'עריכת מערכת שעות' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'שיעור חדש' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'שמירת שיעור' })).toBeInTheDocument();
   });
 
-  test('renders lesson form fields correctly', () => {
-    renderScreen();
-    expect(screen.getByText('חלון שיעור')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /שמירת שיעור/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /פרסום/i })).toBeInTheDocument();
+  test('publish is disabled (it is left out of v1-lite)', async () => {
+    await renderScreen();
+    expect(screen.getByRole('button', { name: 'פרסום' })).toBeDisabled();
   });
 
-  test('publish button is disabled until it is connected to an action', () => {
-    renderScreen();
-    expect(screen.getByRole('button', { name: /פרסום/i })).toBeDisabled();
+  test('shows the lessons of the chosen class', async () => {
+    const user = await renderScreen();
+    await showClass(user, 'ח1');
+    expect(screen.getByRole('button', { name: /יום ראשון, שיעור 1: אנגלית/ })).toBeInTheDocument();
+  });
+
+  test('shows the empty state for a class without lessons', async () => {
+    const user = await renderScreen();
+    await showClass(user, 'ט1');
+    expect(screen.getByText(/עדיין אין שיעורים לכיתה ט1/)).toBeInTheDocument();
   });
 
   test('shows a validation error when required fields are missing', async () => {
-    renderScreen();
-    await userEvent.click(screen.getByRole('button', { name: 'שמירת שיעור' }));
+    const user = await renderScreen();
+    await save(user);
     expect(screen.getByRole('alert')).toHaveTextContent('נא למלא את כל שדות החובה');
   });
 
-  test('detects a room conflict', async () => {
-    renderScreen();
-    await fillAndSave({ ...base(), room: existing.room });
-    expect(screen.getByRole('alert')).toHaveTextContent('התנגשות חדר');
+  test('detects a teacher conflict', async () => {
+    const user = await renderScreen();
+    await newLessonInEmptyClass(user);
+    await fillLesson(user, { subject: 'מדעים', teacher: ENG_TEACHER, room: 'אולם' });
+    await save(user);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('התנגשות מורה');
+    expect(alert).toHaveTextContent('כיתה ח1');
   });
 
-  test('detects a teacher conflict', async () => {
-    renderScreen();
-    await fillAndSave({ ...base(), teacher: existing.teacher });
-    expect(screen.getByRole('alert')).toHaveTextContent('התנגשות מורה');
+  test('detects a room conflict', async () => {
+    const user = await renderScreen();
+    await newLessonInEmptyClass(user);
+    await fillLesson(user, { subject: 'מדעים', teacher: FREE_TEACHER, room: 'כיתה 201' });
+    await save(user);
+    expect(await screen.findByRole('alert')).toHaveTextContent('התנגשות חדר');
   });
 
   test('detects a class conflict', async () => {
-    renderScreen();
-    await fillAndSave({ ...base(), className: existing.className });
-    expect(screen.getByRole('alert')).toHaveTextContent('התנגשות כיתה');
+    const user = await renderScreen();
+    await newLessonInEmptyClass(user);
+    await choose(user, /כיתה \/ קבוצה/, 'כיתה ח1');
+    await fillLesson(user, { subject: 'מדעים', teacher: FREE_TEACHER, room: 'אולם' });
+    await save(user);
+    expect(await screen.findByRole('alert')).toHaveTextContent('התנגשות כיתה');
   });
 
-    test('saves a valid lesson and shows it in the grid', async () => {
-    renderScreen();
-    // משבצת ריקה לגמרי: יום ו' שיעור 1, בלי שיעורים קיימים
-    await fillAndSave({ ...base(), day: DAYS[5], hour: 1 });
+  test('an inactive room cannot be chosen', async () => {
+    const user = await renderScreen();
+    await user.click(screen.getByRole('combobox', { name: /חדר/ }));
+    expect(await screen.findByRole('option', { name: 'כיתה 302 (מושבת)' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+  });
 
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  test('saves a new lesson and shows it in the grid', async () => {
+    const user = await renderScreen();
+    await newLessonInEmptyClass(user);
+    await fillLesson(user, { subject: 'מדעים', teacher: FREE_TEACHER, room: 'אולם' });
+    await save(user);
     expect(
-      screen.getByRole('button', {
-        name: new RegExp(`${DAYS[5]}.*${HOURS[0].label}.*${SUBJECT_OPTIONS[0].label}`),
-      })
+      await screen.findByRole('button', { name: /יום ראשון, שיעור 1: מדעים/ }),
     ).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  test('edits a lesson', async () => {
+    const user = await renderScreen();
+    await showClass(user, 'ח1');
+    await user.click(screen.getByRole('button', { name: /יום ראשון, שיעור 1: אנגלית/ }));
+    expect(screen.getByRole('heading', { name: 'עריכת שיעור' })).toBeInTheDocument();
+
+    await choose(user, /חדר/, 'אולם');
+    await user.click(screen.getByRole('button', { name: 'שמירת שינויים' }));
+
+    expect(
+      await screen.findByRole('button', { name: /יום ראשון, שיעור 1: אנגלית, .*אולם/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'שיעור חדש' })).toBeInTheDocument();
+  });
+
+  test('deletes a lesson after confirming', async () => {
+    const user = await renderScreen();
+    await showClass(user, 'ח1');
+    await user.click(screen.getByRole('button', { name: /יום ראשון, שיעור 1: אנגלית/ }));
+    await user.click(screen.getByRole('button', { name: 'מחיקת שיעור' }));
+
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'מחיקה' }));
+
+    expect(
+      await screen.findByRole('button', { name: /יום ראשון, שיעור 1: משבצת פנויה/ }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  test('shows "no permission" to a parent', async () => {
+    renderWithProviders(<TimetableEditScreen />, { token: PARENT });
+    expect(await screen.findByText('אין לך הרשאה לצפות בעמוד זה')).toBeInTheDocument();
+  });
+
+  test('shows "no permission" to a teacher', async () => {
+    renderWithProviders(<TimetableEditScreen />, { token: TEACHER });
+    expect(await screen.findByText('אין לך הרשאה לצפות בעמוד זה')).toBeInTheDocument();
   });
 });
-
