@@ -23,6 +23,7 @@ import { studentsImportHandlers } from './studentsImport';
 import { studentTransferHandlers } from './studentTransfer';
 import { subjectsAssignmentsHandlers } from './subjectsAssignments';
 import { teachingHandlers } from './teaching';
+import { rolesPrivacyHandlers } from './rolesPrivacy';
 import { reportHandlers } from './reports';
 import { gradingHandlers } from './grading';
 import { institutionHandlers } from './institutions';
@@ -255,6 +256,7 @@ export const handlers = [
 
   ...eventHandlers,
   ...institutionHandlers,
+  ...rolesPrivacyHandlers,
   ...sharedHandlers,
   ...subjectsAssignmentsHandlers,
   ...teachingHandlers,
