@@ -60,6 +60,18 @@ describe('A04 users', () => {
     expect(patched).toBe(false);
   });
 
+  it('hides deactivate in the row of the signed-in user', async () => {
+    render();
+    await screen.findByText('נועה כהן');
+    // the other rows show the button once the permissions have loaded
+    expect(
+      await within(rowOf('נועה כהן')).findByRole('button', { name: 'השבתה' }),
+    ).toBeInTheDocument();
+    expect(
+      within(rowOf('יובל מזרחי')).queryByRole('button', { name: 'השבתה' }),
+    ).not.toBeInTheDocument();
+  });
+
   it('hides the actions column from a user without write permission', async () => {
     server.use(
       http.get('*/api/auth/me', () =>
