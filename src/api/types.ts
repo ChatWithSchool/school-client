@@ -19,7 +19,16 @@ export type ApiErrorBody = {
 };
 
 export type Me = {
-  user: { id: string; firstName: string; lastName: string; email: string; roles: string[] };
+  user: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    email: string;
+    institutionId: string;
+    roles: string[];
+    /** the student herself, or a parent's children; empty for staff (G02, S03) */
+    students: { id: string; firstName: string; lastName: string }[];
+  };
   /** screen id -> access level; a missing screen means no access */
   permissions: Record<string, Level>;
   landing: string;
