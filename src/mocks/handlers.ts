@@ -23,6 +23,7 @@ import { studentsImportHandlers } from './studentsImport';
 import { studentTransferHandlers } from './studentTransfer';
 import { subjectsAssignmentsHandlers } from './subjectsAssignments';
 import { teachingHandlers } from './teaching';
+import { usersHandlers } from './users';
 import { rolesPrivacyHandlers } from './rolesPrivacy';
 import { reportHandlers } from './reports';
 import { gradingHandlers } from './grading';
@@ -162,8 +163,7 @@ export const handlers = [
         students: shared.students
           .filter(
             (s) =>
-              s.userId === u.email ||
-              s.guardians.some((g) => g.email?.toLowerCase() === u.email),
+              s.userId === u.email || s.guardians.some((g) => g.email?.toLowerCase() === u.email),
           )
           .map((s) => ({ id: s.id, firstName: s.firstName, lastName: s.lastName })),
       },
@@ -252,6 +252,7 @@ export const handlers = [
       assignedBy: userOf(request)?.email ?? '',
     });
   }),
+  ...usersHandlers,
   ...studentFormHandlers,
 
   ...eventHandlers,
