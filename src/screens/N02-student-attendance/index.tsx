@@ -15,6 +15,9 @@ import {
 } from '../../api/studentAttendanceApi';
 import type { StudentAttendance } from '../../api/studentAttendanceApi';
 
+import { useListTermsQuery } from '../../api/institutionApi';
+import type { TermDto } from '../../api/institutionApi';
+
 import { usePermission } from '../../features/auth/usePermission';
 import { useGetMeQuery } from '../../api/authApi';
 import { useAppSelector } from '../../app/hooks';
@@ -45,6 +48,52 @@ function getMonthRange(date: Date) {
     from: toIsoDate(new Date(year, month, 1)),
     to: toIsoDate(new Date(year, month + 1, 0)),
   };
+}
+
+function getDateRange(
+  period: string,
+  date: Date,
+  terms: TermDto[],
+) {
+  if (period === 'month') {
+    return getMonthRange(date);
+  }
+
+  const today = toIsoDate(date);
+
+  if (period === 'semester') {
+    const currentTerm = terms.find(
+      (term) =>
+        term.startDate <= today &&
+        term.endDate >= today,
+    );
+
+    if (!currentTerm) return null;
+
+    return {
+      from: currentTerm.startDate,
+      to: currentTerm.endDate,
+    };
+  }
+
+  if (period === 'year') {
+    if (terms.length === 0) return null;
+
+    const startDates = terms
+      .map((term) => term.startDate)
+      .sort();
+
+    const endDates = terms
+      .map((term) => term.endDate)
+      .sort();
+
+    return {
+      from: startDates[0],
+      to: endDates[endDates.length - 1],
+    };
+  }
+
+  return null;
 }
 
 function formatDate(date: string): string {
@@ -79,8 +128,8 @@ const columns: TableColumn<AttendanceRow>[] = [
 
 const periodOptions = [
   { value: 'month', label: 'חודש' },
-  { value: 'semester', label: 'מחצית', disabled: true },
-  { value: 'year', label: 'שנה', disabled: true },
+  { value: 'semester', label: 'מחצית' },
+  { value: 'year', label: 'שנה' },
 ];
 
 export default function Screen() {
@@ -97,7 +146,19 @@ export default function Screen() {
     skip: !token,
   });
 
-  const dateRange = getMonthRange(new Date());
+  const needsTerms = period !== 'month';
+
+  const termsQuery = useListTermsQuery(undefined, {
+    skip: !token || !level || !studentId || !needsTerms,
+  });
+
+  const terms = termsQuery.currentData?.items ?? [];
+
+  const dateRange = getDateRange(
+    period,
+    new Date(),
+    terms,
+  );
 
   const {
     currentData: data,
@@ -109,11 +170,17 @@ export default function Screen() {
   } = useGetStudentAttendanceQuery(
     {
       id: studentId ?? '',
-      from: dateRange.from,
-      to: dateRange.to,
+      from: dateRange?.from,
+      to: dateRange?.to,
     },
     {
-      skip: !studentId || !level || !token,
+      skip:
+        !studentId ||
+        !level ||
+        !token ||
+        !dateRange ||
+        (needsTerms &&
+          (termsQuery.isFetching || termsQuery.isError)),
     },
   );
 
@@ -132,10 +199,18 @@ export default function Screen() {
 
   if (
     !level ||
-    (error as { status?: number } | undefined)?.status === 403
+    (error as { status?: number } | undefined)?.status === 403 ||
+    (needsTerms &&
+      (termsQuery.error as { status?: number } | undefined)?.status === 403)
   ) {
     return <ForbiddenState />;
   }
+
+  const termsLoading =
+    needsTerms &&
+    (termsQuery.isLoading || termsQuery.isFetching);
+
+  const termsError = needsTerms && termsQuery.isError;
 
   return (
     <div className="space-y-6">
@@ -157,18 +232,26 @@ export default function Screen() {
             />
           </div>
 
-          {(isLoading || isFetching) && (
+          {termsLoading ? (
             <LoadingSkeleton />
-          )}
-
-          {isError && (
+          ) : termsError ? (
+            <ErrorState
+              message={errorMessage(termsQuery.error)}
+              onRetry={termsQuery.refetch}
+            />
+          ) : !dateRange ? (
+            <EmptyState
+              title="לא נמצאה תקופת לימודים"
+              text="לא נמצאו תאריכים עבור התקופה שנבחרה."
+            />
+          ) : isLoading || isFetching ? (
+            <LoadingSkeleton />
+          ) : isError ? (
             <ErrorState
               message={errorMessage(error)}
               onRetry={refetch}
             />
-          )}
-
-          {!isLoading && !isFetching && !isError && data && (
+          ) : data ? (
             <>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <MetricCard
@@ -212,8 +295,9 @@ export default function Screen() {
                 />
               </Card>
             </>
-          )}
+          ) : null}
         </>
       )}
     </div>
-  )}
+  );
+}
