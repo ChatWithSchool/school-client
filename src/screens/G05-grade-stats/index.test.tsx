@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within  } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '../../mocks/server';
@@ -32,9 +32,10 @@ describe('G05 grade stats', () => {
       .filter((g) => g.assessmentId === 'asm-2' && g.score !== null)
       .map((g) => g.score as number);
     expect(await screen.findAllByText(`מתוך ${scores.length} ציונים`)).toHaveLength(3);
-    expect(screen.getByText('ממוצע')).toBeInTheDocument();
-    expect(screen.getByText('חציון')).toBeInTheDocument();
-    expect(screen.getByText('סטיית תקן')).toBeInTheDocument();
+        const metrics = screen.getByRole('region', { name: 'מדדים' });
+    expect(within(metrics).getByText('ממוצע')).toBeInTheDocument();
+    expect(within(metrics).getByText('חציון')).toBeInTheDocument();
+    expect(within(metrics).getByText('סטיית תקן')).toBeInTheDocument();
   });
 
   it('marks the metrics as not representative with fewer than 5 grades', async () => {
