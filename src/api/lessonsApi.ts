@@ -1,6 +1,5 @@
 import { apiSlice } from './apiSlice';
-import type { TeachingTeacher } from './subjectsAssignmentsApi';
-import type { Lesson, List, Page, Room } from './types';
+import type { Lesson, List, Page, Room, TeacherOption } from './types';
 
 /** A lesson before it is saved: the server gives it the id (LessonInput in openapi.yaml). */
 export type LessonInput = Omit<Lesson, 'id'>;
@@ -31,9 +30,10 @@ export const lessonsApi = apiSlice.injectEndpoints({
     listLessonRooms: build.query<Page<Room>, void>({
       query: () => '/rooms',
     }),
-    // T02 · only teachers can be given a lesson; the server filters by role
-    listLessonTeachers: build.query<Page<TeachingTeacher>, void>({
-      query: () => ({ url: '/staff', params: { role: 'teacher' } }),
+    // T02 · the teacher picker: GET /teachers returns teachers only. Not /staff (I04), which a
+    // coordinator cannot read.
+    listLessonTeachers: build.query<List<TeacherOption>, void>({
+      query: () => '/teachers',
       providesTags: ['Staff'],
     }),
     validateLesson: build.mutation<LessonValidation, LessonValidateInput>({
