@@ -1,13 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useListAssessmentsQuery } from '../../api/assessmentsApi';
+import { useGetMeQuery } from '../../api/authApi';
 import { errorMessage } from '../../api/errors';
 import {
   useCompareStatsQuery,
   useGetAssessmentStatsQuery,
   type ClassComparison,
-} from '../../api/gradesApi';
+} from '../../api/gradeStatsApi';
+import { useListTermsQuery } from '../../api/institutionApi';
 import { useListClassesQuery, useListSubjectsQuery } from '../../api/subjectsAssignmentsApi';
-import { TERMS } from '../../api/teachingApi';
+import { useGetMyTeachingQuery } from '../../api/teachingApi';
 import { ErrorState, ForbiddenState } from '../../components/StateViews';
 import {
   EmptyState,
@@ -17,28 +19,45 @@ import {
   Table,
   type TableColumn,
 } from '../../components/ui';
+import { usePermission } from '../../features/auth/usePermission';
 import { card, cx, text } from '../../styles/recipes';
 
 const fmt = (n: number | null | undefined) => (n == null ? '—' : n.toFixed(1));
-const is403 = (e: unknown) => (e as { status?: number } | undefined)?.status === 403;
 
 /** "כל השנה" = בלי סינון לפי מחצית */
 const ALL_TERMS = 'all';
 
+/** G05 · סטטיסטיקות והשוואות */
 export default function GradeStats() {
+  const level = usePermission('G05');
+  const { data: me } = useGetMeQuery();
+  const scoped = level === 'scoped';
+
   const [termId, setTermId] = useState(ALL_TERMS);
   const [assessmentId, setAssessmentId] = useState('');
   const [classIds, setClassIds] = useState<string[]>([]);
 
   const list = useListAssessmentsQuery();
-  // שמות בלבד: מורה מקבלת 403 על /subjects ועל /classes, ואז מוצג המזהה
-  const subjects = useListSubjectsQuery();
-  const classes = useListClassesQuery();
-  const subjectName = (id: string) => subjects.data?.items.find((s) => s.id === id)?.name ?? id;
-  const className = (id: string) => classes.data?.items.find((c) => c.id === id)?.name ?? id;
+  const terms = useListTermsQuery();
+  // שמות: הנהלה מ-/subjects ומ-/classes, מורה מהכרטיסים שלה (כמו ב-G04)
+  const subjects = useListSubjectsQuery(undefined, { skip: scoped });
+  const classes = useListClassesQuery(undefined, { skip: scoped });
+  const { data: teaching } = useGetMyTeachingQuery(undefined, { skip: !scoped });
+  const cards = teaching?.items ?? [];
+  const subjectName = (id: string) =>
+    subjects.data?.items.find((s) => s.id === id)?.name ??
+    cards.find((c) => c.subjectId === id)?.subjectName ??
+    id;
+  const className = (id: string) =>
+    classes.data?.items.find((c) => c.id === id)?.name ??
+    cards.find((c) => c.classId === id)?.className ??
+    id;
 
   const term = termId === ALL_TERMS ? undefined : termId;
-  const assessments = (list.data?.items ?? []).filter((a) => !term || a.termId === term);
+  // מורה רואה רק את המבחנים שלה, הנהלה את כולם
+  const assessments = (list.data?.items ?? []).filter(
+    (a) => (!scoped || a.teacherId === me?.user.id) && (!term || a.termId === term),
+  );
   const selected = assessments.find((a) => a.id === assessmentId);
 
   const stats = useGetAssessmentStatsQuery(assessmentId, { skip: !assessmentId });
@@ -48,16 +67,18 @@ export default function GradeStats() {
     { skip: !selected },
   );
 
-  const classOptions = useMemo(() => {
-    if (!selected) return [];
-    const ids = [
-      ...new Set(
-        assessments.filter((a) => a.subjectId === selected.subjectId).map((a) => a.classId),
-      ),
-    ];
-    return ids.map((id) => ({ value: id, label: className(id) }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [assessments, selected, classes.data]);
+  // אין הרשאה למסך עצמו
+  if ((list.error as { status?: number } | undefined)?.status === 403 || (me && !level))
+    return <ForbiddenState />;
+
+  // הכיתות שנבחנו במקצוע של המבחן (של המורה בלבד, כי הרשימה כבר מסוננת)
+  const classOptions = selected
+    ? [
+        ...new Set(
+          assessments.filter((a) => a.subjectId === selected.subjectId).map((a) => a.classId),
+        ),
+      ].map((id) => ({ value: id, label: className(id) }))
+    : [];
 
   const columns: TableColumn<ClassComparison>[] = [
     { key: 'class', header: 'כיתה', cell: (c) => className(c.classId) },
@@ -71,13 +92,12 @@ export default function GradeStats() {
     },
   ];
 
-  if (is403(list.error) || is403(stats.error) || is403(compare.error)) return <ForbiddenState />;
-
   const notRepresentative = stats.data && !stats.data.representative;
-  // השורה התחתונה בכרטיס: על כמה ציונים החישוב מבוסס (במקום "ללא שינוי")
+  // השורה התחתונה בכרטיס: על כמה ציונים החישוב מבוסס
   const basis = stats.data
     ? `מתוך ${stats.data.count} ציונים${notRepresentative ? ' · לא מייצג' : ''}`
     : '';
+  const noAssessments = list.data !== undefined && assessments.length === 0;
 
   return (
     <div className="space-y-6">
@@ -88,7 +108,7 @@ export default function GradeStats() {
           label="מחצית"
           options={[
             { value: ALL_TERMS, label: 'כל השנה' },
-            ...TERMS.map((t) => ({ value: t.id, label: t.name })),
+            ...(terms.data?.items ?? []).map((t) => ({ value: t.id, label: t.name })),
           ]}
           value={termId}
           onValueChange={(v) => {
@@ -110,7 +130,7 @@ export default function GradeStats() {
             setAssessmentId(v);
             setClassIds([]);
           }}
-          disabled={list.isLoading}
+          disabled={list.isLoading || noAssessments}
           className="w-80"
         />
         <Select
@@ -127,7 +147,11 @@ export default function GradeStats() {
 
       {list.isError && <ErrorState message={errorMessage(list.error)} onRetry={list.refetch} />}
 
-      {!assessmentId && !list.isError && (
+      {noAssessments && (
+        <EmptyState variant="first-use" title="עוד אין מבחנים" text="מבחנים שייווצרו יופיעו כאן." />
+      )}
+
+      {!noAssessments && !assessmentId && !list.isError && (
         <EmptyState
           variant="first-use"
           title="בחרי מבחן"
@@ -181,9 +205,9 @@ export default function GradeStats() {
                 loading={compare.isFetching}
                 empty={
                   <EmptyState
-                    variant="first-use"
+                    variant="no-results"
                     title="אין נתונים להשוואה"
-                    text="עוד לא הוזנו ציונים במקצוע הזה."
+                    text="לא נמצאו ציונים לכיתות שנבחרו."
                   />
                 }
               />

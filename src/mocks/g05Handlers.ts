@@ -1,11 +1,13 @@
 import { http, HttpResponse } from 'msw';
-import type { AssessmentStats, ClassComparison } from '../api/gradesApi';
+import type { AssessmentStats, ClassComparison } from '../api/gradeStatsApi';
 import { authz, err } from './http';
+import { permissionsFor } from './permissions';
 import { shared } from './shared';
 
-/** G05 · סטטיסטיקות והשוואות: מחושב מהנתונים המשותפים. ציון null לא נספר. */
+/** G05 · סטטיסטיקות והשוואות, כמו השרת: ציון null לא נספר, ועיגול ל-2 ספרות. */
 
 const MIN_REPRESENTATIVE = 5;
+const round2 = (n: number | null) => (n === null ? null : Math.round(n * 100) / 100);
 
 function median(sorted: number[]) {
   if (!sorted.length) return null;
@@ -19,21 +21,31 @@ function summarize(scores: number[]) {
   const average = n ? sorted.reduce((t, x) => t + x, 0) / n : null;
   const stdDev =
     average === null ? null : Math.sqrt(sorted.reduce((t, x) => t + (x - average) ** 2, 0) / n);
-  return { n, average, median: median(sorted), stdDev };
+  return { n, average: round2(average), median: round2(median(sorted)), stdDev: round2(stdDev) };
+}
+
+/** הכיתות של מורה (scoped). null = הנהלה (full), כל הכיתות. */
+function classesOf(user: { email: string; roles: string[] }) {
+  if (permissionsFor(user.roles).G05 === 'full') return null;
+  return new Set(
+    shared.teachingAssignments.filter((t) => t.teacherId === user.email).map((t) => t.classId),
+  );
 }
 
 export const g05Handlers = [
   http.get('*/api/assessments/:id/stats', ({ params, request }) => {
     const a = authz(request, 'G05', 'read');
     if (a.res) return a.res;
-    const id = String(params.id);
-    if (!shared.assessments.some((x) => x.id === id)) return err(404, 'NOT_FOUND', 'המבחן לא נמצא');
+    const asm = shared.assessments.find((x) => x.id === params.id);
+    if (!asm) return err(404, 'NOT_FOUND', 'המבחן לא נמצא');
+    const mine = classesOf(a.user);
+    if (mine && !mine.has(asm.classId)) return err(403, 'FORBIDDEN', 'המבחן שייך לכיתה שאינה שלך');
     const scores = shared.grades
-      .filter((g) => g.assessmentId === id && g.score !== null)
+      .filter((g) => g.assessmentId === asm.id && g.score !== null)
       .map((g) => g.score as number);
     const s = summarize(scores);
     const body: AssessmentStats = {
-      assessmentId: id,
+      assessmentId: asm.id,
       count: s.n,
       average: s.average,
       median: s.median,
@@ -52,32 +64,37 @@ export const g05Handlers = [
     const termId = q.get('termId');
     const classIds = q.get('classIds')?.split(',').filter(Boolean) ?? [];
 
+    // מורה משווה רק כיתות שהיא מלמדת
+    const mine = classesOf(a.user);
+    if (mine && classIds.some((id) => !mine.has(id)))
+      return err(403, 'FORBIDDEN', 'אפשר להשוות רק כיתות שלך');
+
     const assessments = shared.assessments.filter(
       (x) =>
         (!assessmentId || x.id === assessmentId) &&
         (!subjectId || x.subjectId === subjectId) &&
         (!termId || x.termId === termId) &&
-        (!classIds.length || classIds.includes(x.classId)),
+        (!classIds.length || classIds.includes(x.classId)) &&
+        (!mine || mine.has(x.classId)),
     );
 
-    // הציונים של כל כיתה, מכל המבחנים שנבחרו
-    const byClass = new Map<string, { studentId: string; score: number }[]>();
+    const byClass = new Map<string, number[]>();
     for (const asm of assessments) {
-      const rows = shared.grades
+      const scores = shared.grades
         .filter((g) => g.assessmentId === asm.id && g.score !== null)
-        .map((g) => ({ studentId: g.studentId, score: g.score as number }));
-      byClass.set(asm.classId, [...(byClass.get(asm.classId) ?? []), ...rows]);
+        .map((g) => g.score as number);
+      byClass.set(asm.classId, [...(byClass.get(asm.classId) ?? []), ...scores]);
     }
 
-    const items: ClassComparison[] = [...byClass.entries()].map(([classId, rows]) => {
-      const s = summarize(rows.map((r) => r.score));
-      const studentCount = new Set(rows.map((r) => r.studentId)).size;
+    // כמו בשרת: לפי מספר הציונים שהוזנו
+    const items: ClassComparison[] = [...byClass.entries()].map(([classId, scores]) => {
+      const s = summarize(scores);
       return {
         classId,
         average: s.average,
         median: s.median,
-        studentCount,
-        representative: studentCount >= MIN_REPRESENTATIVE,
+        studentCount: s.n,
+        representative: s.n >= MIN_REPRESENTATIVE,
       };
     });
     return HttpResponse.json({ items });
