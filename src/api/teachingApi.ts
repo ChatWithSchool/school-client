@@ -4,7 +4,7 @@ import type { List } from './types';
 /**
  * One class and subject the signed-in teacher teaches (TeachingCard in openapi.yaml).
  * The server adds className and subjectName, because a teacher has no access to /classes or
- * /subjects. studentCount (G04, the "28/30" of the graded column) is not in the contract.
+ * /subjects. studentCount: the active students of the class (G04, the "28/30" of the graded column).
  */
 export type TeachingCard = {
   classId: string;
@@ -13,7 +13,7 @@ export type TeachingCard = {
   subjectName: string;
   openAssessments: number;
   studentsWithoutGrade: number;
-  studentCount?: number;
+  studentCount: number;
 };
 
 /**
