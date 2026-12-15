@@ -15,5 +15,19 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     css: false,
     env: { VITE_API_URL: 'http://localhost:3000/api' },
+    // npm run test:coverage. One screen: see the tests guide (guides/tests.html in school-docs).
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'html'],
+      include: ['src/**/*.{ts,tsx}'],
+      exclude: [
+        'src/**/*.test.{ts,tsx}',
+        'src/**/*.stories.tsx',
+        'src/mocks/**',
+        'src/test/**',
+        'src/main.tsx',
+        'src/**/*.d.ts',
+      ],
+    },
   },
 });
