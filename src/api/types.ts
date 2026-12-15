@@ -3,6 +3,9 @@ export type Page<T> = { items: T[]; total: number; page: number; size: number };
 /** A list without paging (the *List schemas in the contract). */
 export type List<T> = { items: T[] };
 
+/** GET /teachers (I06, T02): a teacher in the picker, TeacherOption in the contract */
+export type TeacherOption = { id: string; firstName: string; lastName: string };
+
 export type Student = {
   id: string;
   firstName: string;

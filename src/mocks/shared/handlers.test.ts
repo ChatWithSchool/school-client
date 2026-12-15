@@ -32,6 +32,20 @@ function expectUnique<T>(items: T[], key: (item: T) => string) {
 }
 
 describe('shared collection mocks', () => {
+  it('gives management the teacher picker with id and name only, and rejects other roles', async () => {
+    const { status, body } = await get<List<{ id: string }>>(
+      '/teachers',
+      'mock.yuval.mizrahi@school.example',
+    );
+    expect(status).toBe(200);
+    expect(body.items.length).toBeGreaterThan(0);
+    for (const t of body.items)
+      expect(Object.keys(t).sort()).toEqual(['firstName', 'id', 'lastName']);
+    // a secretary has I04 but neither I06 nor T02; a teacher has neither
+    expect((await get('/teachers', 'mock.or.barak@school.example')).status).toBe(403);
+    expect((await get('/teachers')).status).toBe(403);
+  });
+
   it('needs a signed-in user', async () => {
     const { status, body } = await get('/rooms', null);
     expect(status).toBe(401);
