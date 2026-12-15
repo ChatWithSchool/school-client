@@ -56,7 +56,10 @@ export const inviteHandlers = [
     if (a.res) return a.res;
     const invite = shared.invites.find((i) => i.id === params.id);
     if (!invite) return err(404, 'NOT_FOUND', 'ההזמנה לא נמצאה');
-    invite.status = 'revoked';
+    // as the contract: a used invite is 409; an already revoked or expired one stays as it is (204)
+    if (invite.status === 'accepted')
+      return err(409, 'CONFLICT', 'ההזמנה כבר נוצלה ואי אפשר לבטל אותה');
+    if (invite.status === 'pending') invite.status = 'revoked';
     return new HttpResponse(null, { status: 204 });
   }),
 ];
