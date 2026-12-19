@@ -112,7 +112,13 @@ export type MockStudent = {
   tags: string[];
   /** the linked parents, as Student.guardians in the contract */
   guardians: MockGuardian[];
+  /** the student's own account (Student.userId). In the mock it is the email, as user.id in /auth/me */
+  userId?: string;
 };
+
+/** The mock accounts linked to students (see USERS in data.ts and Me.user.students in /auth/me). */
+export const STUDENT_ACCOUNT = 'yuval.klein@school.example'; // stu-2, יובל קליין
+export const PARENT_ACCOUNT = 'amit.biton@school.example'; // guardian of stu-17, נועם ביטון
 
 export const SUBJECTS: MockSubject[] = [
   { id: 'sub-math', name: 'מתמטיקה', code: 'MATH', grades: ['ז', 'ח', 'ט'] },
@@ -233,7 +239,10 @@ export function seedStudents(): MockStudent[] {
                   userId: 'usr-ronit-levi',
                 },
               ]
-            : [],
+            : i === 16
+              ? [{ name: 'עמית ביטון', relation: 'אבא', email: PARENT_ACCOUNT }]
+              : [],
+        ...(i === 1 ? { userId: STUDENT_ACCOUNT } : {}),
       });
     }
   }

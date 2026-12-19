@@ -14,6 +14,7 @@ export const USERS: Record<string, { firstName: string; lastName: string; roles:
   },
   'mor.dahan@school.example': { firstName: 'מור', lastName: 'דהן', roles: ['teacher'] },
   'amit.biton@school.example': { firstName: 'עמית', lastName: 'ביטון', roles: ['parent'] },
+  'yuval.klein@school.example': { firstName: 'יובל', lastName: 'קליין', roles: ['student'] },
 };
 
 const seed = (): Announcement[] => [

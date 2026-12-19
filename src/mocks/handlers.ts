@@ -1,8 +1,8 @@
-import { studentNotesHandlers } from './studentNotes';
 import { http, HttpResponse } from 'msw';
 import type { Announcement } from '../api/types';
 import { assessmentHandlers } from './assessments';
 import { eventHandlers } from './events';
+import { studentFormHandlers } from './studentForm';
 import {
   DEMO_PASSWORD,
   USERS,
@@ -14,6 +14,7 @@ import {
 } from './data';
 import { authz, err, userOf } from './http';
 import { inviteHandlers } from './invites';
+import { lessonHandlers } from './lessons';
 import { landingFor, permissionsFor } from './permissions';
 import { gradeHandlers } from './grades';
 import { joinInviteHandlers } from './joinInvite';
@@ -21,8 +22,13 @@ import { shared } from './shared';
 import { sharedHandlers } from './shared/handlers';
 import { studentsImportHandlers } from './studentsImport';
 import { studentTransferHandlers } from './studentTransfer';
+import { studentNotesHandlers } from './studentNotes';
 import { subjectsAssignmentsHandlers } from './subjectsAssignments';
 import { teachingHandlers } from './teaching';
+import { usersHandlers } from './users';
+import { rolesPrivacyHandlers } from './rolesPrivacy';
+import { reportHandlers } from './reports';
+import { gradingHandlers } from './grading';
 import { institutionHandlers } from './institutions';
 
 /**
@@ -153,7 +159,15 @@ export const handlers = [
         firstName: u.firstName,
         lastName: u.lastName,
         email: u.email,
+        institutionId: MOCK_INSTITUTION.id,
         roles: u.roles,
+        // the student herself, or a parent's children (by the guardian's email in the mock)
+        students: shared.students
+          .filter(
+            (s) =>
+              s.userId === u.email || s.guardians.some((g) => g.email?.toLowerCase() === u.email),
+          )
+          .map((s) => ({ id: s.id, firstName: s.firstName, lastName: s.lastName })),
       },
       permissions: permissionsFor(u.roles),
       landing: landingFor(u.roles),
@@ -241,13 +255,20 @@ export const handlers = [
       assignedBy: userOf(request)?.email ?? '',
     });
   }),
+  ...usersHandlers,
+  ...studentFormHandlers,
+
   ...eventHandlers,
   ...institutionHandlers,
+  ...rolesPrivacyHandlers,
+  ...lessonHandlers,
   ...sharedHandlers,
   ...subjectsAssignmentsHandlers,
   ...teachingHandlers,
   ...assessmentHandlers,
+  ...reportHandlers,
   ...gradeHandlers,
+  ...gradingHandlers,
   ...studentsImportHandlers,
   ...studentTransferHandlers,
 ];

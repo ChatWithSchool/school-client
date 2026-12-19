@@ -29,8 +29,8 @@ export const teachingHandlers = [
           subjectId: t.subjectId,
           openAssessments: new Set(missing.map((g) => g.assessmentId)).size,
           studentsWithoutGrade: new Set(missing.map((g) => g.studentId)).size,
-          className: CLASSES.find((c) => c.id === t.classId)?.name,
-          subjectName: SUBJECTS.find((s) => s.id === t.subjectId)?.name,
+          className: CLASSES.find((c) => c.id === t.classId)?.name ?? t.classId,
+          subjectName: SUBJECTS.find((s) => s.id === t.subjectId)?.name ?? t.subjectId,
           studentCount: shared.students.filter((s) => s.classId === t.classId).length,
         };
       });

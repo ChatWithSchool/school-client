@@ -1,6 +1,306 @@
-import { ScreenPlaceholder } from '../../components/ScreenPlaceholder';
+import { useAppSelector } from '../../app/hooks';
+import { useGetMeQuery } from '../../api/authApi';
+import { useGetTranscriptQuery } from '../../api/reportsApi';
+import type { Transcript } from '../../api/types';
+import { errorMessage } from '../../api/errors';
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, Button, PageHeader, Select } from '../../components/ui';
+import { ErrorState, ForbiddenState, LoadingSkeleton } from '../../components/StateViews';
+import { canPrintTranscript, getMissingGrades, missingGradeLabel } from './missingGrades';
+import { useListStudentsQuery } from '../../api/selectionApi';
+import { useListClassesQuery } from '../../api/subjectsAssignmentsApi';
 
-// Replace this placeholder with the real screen. Read SPEC.md in this folder first.
-export default function Screen() {
-  return <ScreenPlaceholder id="G07" name={'הפקת תעודות'} owner="A-09" />;
+const TERMS = [
+  { value: 'term-1', label: "מחצית א'" },
+  { value: 'term-2', label: "מחצית ב'" },
+];
+
+function TranscriptPreview({
+  data,
+  studentName,
+  className,
+  termName,
+}: {
+  data: Transcript;
+  studentName: string;
+  className: string;
+  termName: string;
+}) {
+  return (
+    <div className="transcript-preview mx-auto w-full max-w-2xl rounded-xl border border-line bg-surface p-8 shadow-sm print:break-after-page print:border-none print:shadow-none">
+      <div className="mb-6 text-center">
+        <h2 className="text-h2 text-fg">בית ספר לדוגמה</h2>
+        <p className="text-body text-fg-secondary">תעודת הישגים</p>
+      </div>
+
+      <div className="mb-6 flex justify-between text-body text-fg">
+        <span>
+          <strong>שם תלמיד/ה:</strong> {studentName}
+        </span>
+        <span>
+          <strong>כיתה:</strong> {className}
+        </span>
+        <span>
+          <strong>מחצית:</strong> {termName}
+        </span>
+      </div>
+
+      <table className="w-full border-collapse text-body text-fg">
+        <thead>
+          <tr className="border-b border-line bg-subtle">
+            <th className="py-2 pe-4 text-start text-label font-semibold">מקצוע</th>
+            <th className="py-2 text-center text-label font-semibold">ציון</th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.subjects.map((row) => (
+            <tr key={row.subjectId} className="border-b border-line last:border-0">
+              <td className="py-2 pe-4">{row.subjectName ?? row.subjectId}</td>
+              <td className="py-2 text-center">
+                {row.finalScore !== null ? (
+                  row.finalScore
+                ) : (
+                  <span className="text-fg-muted">—</span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <div className="mt-8 flex flex-col gap-6 text-body text-fg">
+        <div className="flex flex-col gap-2">
+          <span className="text-label text-fg-secondary">הערת מחנך/ת</span>
+          {data.homeroomTeacher && (
+            <span className="text-label text-fg-secondary">{data.homeroomTeacher}</span>
+          )}
+          <div className="flex h-20 flex-col justify-center gap-8">
+            <div className="h-px w-full bg-line" />
+            <div className="h-px w-full bg-line" />
+          </div>
+        </div>
+        <div className="flex gap-8">
+          <div className="flex flex-1 flex-col gap-2">
+            <span className="text-label text-fg-secondary">חתימת מחנך/ת</span>
+            <div className="h-12 border-b border-line" />
+          </div>
+          <div className="flex flex-1 flex-col gap-2">
+            <span className="text-label text-fg-secondary">חתימת מנהל/ת</span>
+            <div className="h-12 border-b border-line" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SingleTranscript({
+  studentId,
+  termId,
+  onLoaded,
+  studentName,
+  className,
+  termName,
+}: {
+  studentId: string;
+  termId: string;
+  onLoaded: (data: Transcript) => void;
+  studentName: string;
+  className: string;
+  termName: string;
+}) {
+  const { data, isLoading, isError, error, refetch } = useGetTranscriptQuery({ studentId, termId });
+
+  useEffect(() => {
+    if (data) onLoaded(data);
+  }, [data, onLoaded]);
+
+  if (isLoading) return <LoadingSkeleton rows={6} />;
+  if (isError) return <ErrorState message={errorMessage(error)} onRetry={() => void refetch()} />;
+  if (!data) return null;
+  return (
+    <TranscriptPreview
+      data={data}
+      studentName={studentName}
+      className={className}
+      termName={termName}
+    />
+  );
+}
+
+export default function G07Transcripts() {
+  const token = useAppSelector((s) => s.auth.token);
+  const me = useGetMeQuery(undefined, { skip: !token });
+  const permission = me.data?.permissions['G07'];
+
+  const [termId, setTermId] = useState('term-1');
+  const [classId, setClassId] = useState('');
+  const [studentId, setStudentId] = useState('');
+  const [transcriptResults, setTranscriptResults] = useState<Record<string, Transcript>>({});
+  const classes = useListClassesQuery(undefined, { skip: !token || !permission });
+  const students = useListStudentsQuery({ classId }, { skip: !classId || !token || !permission });
+
+  const handleTranscriptLoaded = useCallback((data: Transcript) => {
+    setTranscriptResults((current) =>
+      current[data.studentId] === data ? current : { ...current, [data.studentId]: data },
+    );
+  }, []);
+
+  const classOptions =
+    classes.data?.items.map((c) => ({ value: c.id, label: `כיתה ${c.name}` })) ?? [];
+  const classStudents = classId ? (students.data ?? []) : [];
+  const studentOptions = classStudents.map((student) => ({
+    value: student.id,
+    label: `${student.firstName} ${student.lastName}`,
+  }));
+  const selectedClass = classes.data?.items.find((c) => c.id === classId);
+  const selectedStudent = classStudents.find((student) => student.id === studentId);
+  const selectedTerm = TERMS.find((term) => term.value === termId);
+
+  if (!token || me.isLoading) return <LoadingSkeleton />;
+  if (me.isError)
+    return <ErrorState message={errorMessage(me.error)} onRetry={() => void me.refetch()} />;
+  if (!permission) return <ForbiddenState />;
+  if (classes.isLoading || (classId && students.isLoading)) return <LoadingSkeleton rows={4} />;
+  if (classes.isError)
+    return (
+      <ErrorState message={errorMessage(classes.error)} onRetry={() => void classes.refetch()} />
+    );
+  if (classId && students.isError)
+    return (
+      <ErrorState message={errorMessage(students.error)} onRetry={() => void students.refetch()} />
+    );
+
+  const isStudent = Boolean(studentId);
+  const isClass = Boolean(classId && !studentId);
+  const expectedCount = isStudent ? 1 : isClass ? classStudents.length : 0;
+  const transcripts = Object.values(transcriptResults).filter(
+    (data) =>
+      data.termId === termId &&
+      data.classId === classId &&
+      (isStudent ? data.studentId === studentId : isClass),
+  );
+  const allMissing = transcripts.flatMap((transcript) =>
+    getMissingGrades(transcript.subjects).map((missing) => {
+      const student = classStudents.find((item) => item.id === transcript.studentId);
+      return {
+        studentName: isClass
+          ? student
+            ? `${student.firstName} ${student.lastName}`
+            : transcript.studentId
+          : undefined,
+        ...missing,
+      };
+    }),
+  );
+  const canPrint = canPrintTranscript(transcripts.length, expectedCount, allMissing.length);
+
+  return (
+    <>
+      <div className="flex flex-col gap-6">
+        <PageHeader
+          title="הפקת תעודות"
+          breadcrumbs={[{ label: 'ציונים' }, { label: 'הפקת תעודות' }]}
+          className="print:hidden"
+        />
+
+        <div className="print:hidden flex flex-wrap gap-4">
+          <Select
+            label="מחצית"
+            options={TERMS}
+            value={termId}
+            onValueChange={(value) => {
+              setTranscriptResults({});
+              setTermId(value);
+            }}
+            className="w-48"
+          />
+          <Select
+            label="כיתה"
+            options={classOptions}
+            value={classId}
+            onValueChange={(value) => {
+              setTranscriptResults({});
+              setClassId(value);
+              setStudentId('');
+            }}
+            placeholder="בחרו כיתה"
+            className="w-64"
+          />
+          {classId && (
+            <Select
+              label="תלמיד"
+              options={[{ value: 'all', label: 'כל תלמידי הכיתה' }, ...studentOptions]}
+              value={studentId || 'all'}
+              onValueChange={(value) => {
+                setTranscriptResults({});
+                setStudentId(value === 'all' ? '' : value);
+              }}
+              className="w-64"
+            />
+          )}
+        </div>
+
+        {!classId && (
+          <p className="text-body text-fg-secondary">בחרו מחצית וכיתה כדי לראות תצוגה מקדימה.</p>
+        )}
+
+        {isStudent && (
+          <SingleTranscript
+            studentId={studentId}
+            termId={termId}
+            onLoaded={handleTranscriptLoaded}
+            studentName={
+              selectedStudent
+                ? `${selectedStudent.firstName} ${selectedStudent.lastName}`
+                : studentId
+            }
+            className={selectedClass?.name ?? ''}
+            termName={selectedTerm?.label ?? ''}
+          />
+        )}
+
+        {isClass &&
+          classStudents.map((s) => (
+            <SingleTranscript
+              key={s.id}
+              studentId={s.id}
+              termId={termId}
+              onLoaded={handleTranscriptLoaded}
+              studentName={`${s.firstName} ${s.lastName}`}
+              className={selectedClass?.name ?? ''}
+              termName={selectedTerm?.label ?? ''}
+            />
+          ))}
+
+        {allMissing.length > 0 && (
+          <Alert tone="warning" title="בדיקות לפני הפקה – ציונים חסרים" className="print:hidden">
+            <ul className="mt-1 list-disc ps-4 text-body">
+              {allMissing.map((missing) => (
+                <li key={`${missing.studentName ?? ''}-${missing.subjectName}`}>
+                  {missing.studentName && <strong>{missing.studentName}: </strong>}
+                  {missingGradeLabel(missing.subjectName, missing.missingCount)}
+                </li>
+              ))}
+            </ul>
+          </Alert>
+        )}
+
+        {classId && (
+          <div className="print:hidden flex gap-3">
+            <Button
+              onClick={() => window.print()}
+              disabled={!canPrint}
+              title={!canPrint ? 'לא ניתן להפיק תעודה לפני השלמת הציונים' : undefined}
+            >
+              {isClass ? 'הדפס תעודות לכיתה' : 'הדפס תעודה'}
+            </Button>
+            <Button variant="secondary" disabled>
+              הפק לכל הכיתה (קובץ מאוחד)
+            </Button>
+          </div>
+        )}
+      </div>
+    </>
+  );
 }
