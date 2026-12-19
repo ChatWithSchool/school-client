@@ -8,14 +8,12 @@ import {
   type NoteType,
   type StudentNote,
 } from '../../api/studentNotesApi';
-import { Icon } from '../../components/Icon';
 import { ErrorState, ForbiddenState } from '../../components/StateViews';
 import {
   Avatar,
   Badge,
   Button,
   Card,
-  Checkbox,
   EmptyState,
   PageHeader,
   Select,
@@ -98,7 +96,6 @@ function BehaviorNotes({ studentId, embedded }: { studentId: string; embedded: b
   const [type, setType] = useState<NoteType | ''>('');
   const [severity, setSeverity] = useState<NoteSeverity | ''>('');
   const [description, setDescription] = useState('');
-  const [visibleToParent, setVisibleToParent] = useState(false);
   const [clientErrors, setClientErrors] = useState<{ type?: string; text?: string }>({});
   // stand-alone (S06): the form is always shown. Inside S03 (S03.3): it opens with the add button
   const [formOpen, setFormOpen] = useState(!embedded);
@@ -120,7 +117,6 @@ function BehaviorNotes({ studentId, embedded }: { studentId: string; embedded: b
     setType('');
     setSeverity('');
     setDescription('');
-    setVisibleToParent(false);
     setClientErrors({});
     if (embedded) setFormOpen(false);
   };
@@ -138,7 +134,6 @@ function BehaviorNotes({ studentId, embedded }: { studentId: string; embedded: b
         type,
         severity: severity || null,
         text: description.trim(),
-        visibleToParent,
       }).unwrap();
       reset();
       toast({ tone: 'success', message: 'ההערה נשמרה' });
@@ -208,16 +203,6 @@ function BehaviorNotes({ studentId, embedded }: { studentId: string; embedded: b
                     '—'
                   ),
               },
-              {
-                key: 'visible',
-                header: 'נראה להורה',
-                cell: (row) =>
-                  row.visibleToParent ? (
-                    <Icon name="check" className="text-success-700" label="כן" />
-                  ) : (
-                    <span aria-label="לא">—</span>
-                  ),
-              },
             ]}
           />
         )}
@@ -239,12 +224,15 @@ function BehaviorNotes({ studentId, embedded }: { studentId: string; embedded: b
                 label="חומרה"
                 placeholder="בחירה"
                 value={severity}
-                onValueChange={(v) => setSeverity(v as NoteSeverity)}
+                onValueChange={(v) => setSeverity(v === 'none' ? '' : (v as NoteSeverity))}
                 error={serverErrors.severity}
-                options={(Object.keys(SEVERITY_LABEL) as NoteSeverity[]).map((s) => ({
-                  value: s,
-                  label: SEVERITY_LABEL[s],
-                }))}
+                options={[
+                  { value: 'none', label: 'ללא חומרה' },
+                  ...(Object.keys(SEVERITY_LABEL) as NoteSeverity[]).map((s) => ({
+                    value: s,
+                    label: SEVERITY_LABEL[s],
+                  })),
+                ]}
               />
               <Select
                 ref={typeRef}
@@ -274,12 +262,6 @@ function BehaviorNotes({ studentId, embedded }: { studentId: string; embedded: b
                   setClientErrors((cur) => ({ ...cur, text: undefined }));
                 }}
                 error={clientErrors.text ?? serverErrors.text}
-              />
-              <Checkbox
-                className="md:col-span-2"
-                label="נראה להורה"
-                checked={visibleToParent}
-                onCheckedChange={(v) => setVisibleToParent(v === true)}
               />
             </div>
             <div className="mt-6 flex justify-end gap-3">

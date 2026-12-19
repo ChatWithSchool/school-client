@@ -33,7 +33,7 @@ describe('S06 behavior notes screen', () => {
 
     expect(await screen.findByText('מור דהן')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'הערות התנהגות', level: 1 })).toBeInTheDocument();
-    for (const name of ['תאריך', 'סוג', 'חומרה', 'נכתב ע"י', 'נראה להורה']) {
+    for (const name of ['תאריך', 'סוג', 'חומרה', 'נכתב ע"י']) {
       expect(screen.getByRole('columnheader', { name })).toBeInTheDocument();
     }
     expect(await screen.findByRole('combobox', { name: /סוג/ })).toBeInTheDocument();

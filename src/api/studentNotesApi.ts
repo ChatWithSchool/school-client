@@ -25,7 +25,6 @@ export type CreateNoteArgs = {
   type: NoteType;
   severity?: NoteSeverity | null;
   text: string;
-  visibleToParent?: boolean;
 };
 
 export const studentNotesApi = apiSlice.injectEndpoints({

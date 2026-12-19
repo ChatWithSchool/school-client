@@ -104,7 +104,6 @@ export const studentNotesHandlers = [
       type?: NoteType;
       severity?: NoteSeverity | '' | null;
       text?: string;
-      visibleToParent?: boolean;
     };
     const details: { field: string; message: string }[] = [];
     if (!body.type || !TYPES.includes(body.type)) {
@@ -114,7 +113,10 @@ export const studentNotesHandlers = [
       details.push({ field: 'severity', message: 'החומרה אינה מוכרת' });
     }
     if (!body.text || !body.text.trim()) details.push({ field: 'text', message: 'חובה תיאור' });
-    if (details.length) {
+    else if (body.text.trim().length > 2000) {
+      details.push({ field: 'text', message: 'התיאור ארוך מדי' });
+    }
+      if (details.length) {
       return err(400, 'VALIDATION_ERROR', 'הנתונים שנשלחו אינם תקינים', details);
     }
 
@@ -130,7 +132,7 @@ export const studentNotesHandlers = [
       type: body.type!,
       severity: body.severity || null,
       text: body.text!.trim(),
-      visibleToParent: Boolean(body.visibleToParent),
+      visibleToParent: false,
       createdAt: new Date().toISOString(),
     };
     notes()[id] = [created, ...(notes()[id] ?? [])];
