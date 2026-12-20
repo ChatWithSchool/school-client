@@ -55,9 +55,8 @@ export default function GradeStats() {
 
   const term = termId === ALL_TERMS ? undefined : termId;
   // מורה רואה רק את המבחנים שלה, הנהלה את כולם
-  const assessments = (list.data?.items ?? []).filter(
-    (a) => (!scoped || a.teacherId === me?.user.id) && (!term || a.termId === term),
-  );
+  const mine = (list.data?.items ?? []).filter((a) => !scoped || a.teacherId === me?.user.id);
+  const assessments = mine.filter((a) => !term || a.termId === term);
   const selected = assessments.find((a) => a.id === assessmentId);
 
   const stats = useGetAssessmentStatsQuery(assessmentId, { skip: !assessmentId });
@@ -97,7 +96,11 @@ export default function GradeStats() {
   const basis = stats.data
     ? `מתוך ${stats.data.count} ציונים${notRepresentative ? ' · לא מייצג' : ''}`
     : '';
-  const noAssessments = list.data !== undefined && assessments.length === 0;
+  // אצל מורה הסינון תלוי ב-me, אז לא קובעים "אין מבחנים" לפני שהוא חזר
+  const ready = list.data !== undefined && (!scoped || me !== undefined);
+  // אין מבחנים בכלל, לעומת יש מבחנים אבל לא במחצית שנבחרה
+  const noAssessments = ready && mine.length === 0;
+  const noTermAssessments = ready && mine.length > 0 && assessments.length === 0;
 
   return (
     <div className="space-y-6">
@@ -116,6 +119,8 @@ export default function GradeStats() {
             setAssessmentId('');
             setClassIds([]);
           }}
+          disabled={terms.isError}
+          hint={terms.isError ? 'לא הצלחנו לטעון את המחציות' : undefined}
           className="w-40"
         />
         <Select
@@ -151,7 +156,15 @@ export default function GradeStats() {
         <EmptyState variant="first-use" title="עוד אין מבחנים" text="מבחנים שייווצרו יופיעו כאן." />
       )}
 
-      {!noAssessments && !assessmentId && !list.isError && (
+      {noTermAssessments && (
+        <EmptyState
+          variant="no-results"
+          title="אין מבחנים במחצית הזו"
+          text="אפשר לבחור מחצית אחרת או את כל השנה."
+        />
+      )}
+
+      {!noAssessments && !noTermAssessments && !assessmentId && !list.isError && (
         <EmptyState
           variant="first-use"
           title="בחרי מבחן"

@@ -1,4 +1,4 @@
-import { screen, waitFor, within  } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '../../mocks/server';
@@ -32,7 +32,7 @@ describe('G05 grade stats', () => {
       .filter((g) => g.assessmentId === 'asm-2' && g.score !== null)
       .map((g) => g.score as number);
     expect(await screen.findAllByText(`מתוך ${scores.length} ציונים`)).toHaveLength(3);
-        const metrics = screen.getByRole('region', { name: 'מדדים' });
+    const metrics = screen.getByRole('region', { name: 'מדדים' });
     expect(within(metrics).getByText('ממוצע')).toBeInTheDocument();
     expect(within(metrics).getByText('חציון')).toBeInTheDocument();
     expect(within(metrics).getByText('סטיית תקן')).toBeInTheDocument();
