@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GradeCell, MetricCard, PageHeader, Table, type TableColumn } from '../../components/ui';
-import { EmptyState, ErrorState, LoadingSkeleton } from '../../components/StateViews';
+import {
+  EmptyState,
+  ErrorState,
+  ForbiddenState,
+  LoadingSkeleton,
+} from '../../components/StateViews';
 import { errorMessage } from '../../api/errors';
+import { useGetMeQuery } from '../../api/authApi';
+import { useAppSelector } from '../../app/hooks';
+import { canWrite, usePermission } from '../../features/auth/usePermission';
 
 type GradeRow = {
   id: string;
@@ -89,6 +97,11 @@ export default function Screen({
   saveGrade = saveMockGrade,
 }: ScreenProps = {}) {
   const [rows, setRows] = useState<GradeRow[]>();
+  // permissions matrix: management 'read' (view only), a teacher 'scoped', other roles none
+  const token = useAppSelector((state) => state.auth.token);
+  const { data: me } = useGetMeQuery(undefined, { skip: !token });
+  const level = usePermission('G01');
+  const readOnly = !canWrite(level);
   const [loadError, setLoadError] = useState<string>();
   const gradeRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const saveTimers = useRef<Record<string, number>>({});
@@ -167,7 +180,7 @@ export default function Screen({
   };
 
   const handleGradeChange = (id: string, raw: string) => {
-    if (!rows) return;
+    if (!rows || readOnly) return;
     const sanitized = raw.trim();
     const currentRow = rows.find((row) => row.id === id);
     if (!currentRow) return;
@@ -175,6 +188,9 @@ export default function Screen({
     if (sanitized !== '') {
       const nextValue = Number(sanitized);
       if (!Number.isFinite(nextValue) || nextValue < 0 || nextValue > 100) {
+        const message = Number.isFinite(nextValue)
+          ? 'הציון חייב להיות בין 0 ל-100'
+          : 'הציון חייב להיות מספר';
         cancelSave(id);
         setRows((current) =>
           current?.map((row) =>
@@ -182,7 +198,7 @@ export default function Screen({
               ? {
                   ...row,
                   scoreInput: raw,
-                  error: 'הציון חייב להיות בין 0 ל-100',
+                  error: message,
                   saveError: undefined,
                   saveState: 'idle',
                 }
@@ -261,6 +277,7 @@ export default function Screen({
                     ? 'saved'
                     : 'empty'
             }
+            readOnly={readOnly}
             onChange={(event) => handleGradeChange(row.id, event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' || event.key === 'ArrowDown') {
@@ -292,7 +309,9 @@ export default function Screen({
           <textarea
             aria-label={`הערה לתלמיד ${row.name}`}
             value={row.feedback}
+            readOnly={readOnly}
             onChange={(event) =>
+              !readOnly &&
               setRows((current) =>
                 current?.map((entry) =>
                   entry.id === row.id
@@ -303,7 +322,7 @@ export default function Screen({
             }
             rows={2}
             className="w-full resize-none rounded-md border border-line bg-subtle px-3 py-2 text-body text-fg placeholder:text-fg-muted focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
-            placeholder="הערה לתלמיד"
+            placeholder={readOnly ? '' : 'הערה לתלמיד'}
           />
         </label>
       ),
@@ -315,6 +334,9 @@ export default function Screen({
       cell: (row) => <span className="text-body text-fg-secondary">{row.updatedAt}</span>,
     },
   ];
+
+  // a role without G01 (parent, student, secretary, coordinator): the shared forbidden state
+  if (me && !level) return <ForbiddenState />;
 
   return (
     <div className="space-y-4 p-4" dir="rtl">
@@ -360,6 +382,9 @@ export default function Screen({
         <div className="rounded-md border border-line bg-surface px-3 py-2 text-body text-fg-secondary">
           מועד
         </div>
+        {readOnly && level && (
+          <p className="text-body text-fg-secondary">צפייה בלבד: אין אפשרות לשנות ציונים.</p>
+        )}
       </div>
 
       <section className="rounded-xl border border-line bg-surface p-3 shadow-xs">
