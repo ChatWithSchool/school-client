@@ -14,8 +14,8 @@ const PAGE_SIZE = 100;
 const MAX_PAGES = 50;
 
 /**
- * G04 · Assessments. The contract has GET and POST /assessments only; PUT /assessments/{id}
- * (editing, part of v1-lite) is not in it yet, so for now only the mock answers it.
+ * G04 · Assessments: GET and POST /assessments, and PUT /assessments/{id} to edit one
+ * (204, no body).
  */
 export const assessmentsApi = apiSlice.injectEndpoints({
   endpoints: (build) => ({
@@ -44,7 +44,7 @@ export const assessmentsApi = apiSlice.injectEndpoints({
       query: (body) => ({ url: '/assessments', method: 'POST', body }),
       invalidatesTags: ['Grades'],
     }),
-    updateAssessment: build.mutation<{ id: string }, AssessmentInput & { id: string }>({
+    updateAssessment: build.mutation<void, AssessmentInput & { id: string }>({
       query: ({ id, ...body }) => ({ url: `/assessments/${id}`, method: 'PUT', body }),
       invalidatesTags: ['Grades'],
     }),

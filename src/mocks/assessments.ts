@@ -95,6 +95,6 @@ export const assessmentHandlers = [
       return err(409, 'CONFLICT', 'כבר הוזנו ציונים: אי אפשר להעביר את המבחן לכיתה או למקצוע אחר');
     Object.assign(found, fields(body));
     if (moved) emptyGrades(found);
-    return HttpResponse.json({ id: found.id });
+    return new HttpResponse(null, { status: 204 });
   }),
 ];
