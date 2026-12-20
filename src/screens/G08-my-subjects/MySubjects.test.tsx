@@ -1,6 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { Route, Routes, useLocation } from 'react-router-dom';
+import { server } from '../../mocks/server';
 import { shared } from '../../mocks/shared';
 import { renderWithProviders } from '../../test/utils';
 import MySubjects from '.';
@@ -40,17 +42,36 @@ describe('G08 my subjects', () => {
     expect(screen.getByRole('region', { name: 'ז2 · אנגלית' })).toBeInTheDocument();
   });
 
-  it('counts the assessments of the chosen term', async () => {
+  it('loads the terms from /terms and counts the assessments of the chosen one', async () => {
+    const asked: (string | null)[] = [];
+    server.events.on('request:start', ({ request }) => {
+      const url = new URL(request.url);
+      if (url.pathname.endsWith('/me/teaching')) asked.push(url.searchParams.get('termId'));
+    });
     setup(TEACHER);
+    // November: the first term of GET /terms (t1) is the current one
     const term = await screen.findByRole('combobox', { name: 'מחצית' });
-    expect(term).toHaveTextContent('מחצית א׳');
-    await screen.findByRole('region', { name: 'ח1 · אנגלית' });
+    expect(term).toHaveTextContent("מחצית א'");
+    const first = await screen.findByRole('region', { name: 'ח1 · אנגלית' });
+    expect(within(first).getByText('מבחנים פתוחים').nextSibling).toHaveTextContent('1');
+    expect(asked).toEqual(['t1']);
+
     await userEvent.click(term);
-    await userEvent.click(await screen.findByRole('option', { name: 'מחצית ב׳' }));
+    await userEvent.click(await screen.findByRole('option', { name: "מחצית ב'" }));
     await waitFor(() => {
       const h1 = screen.getByRole('region', { name: 'ח1 · אנגלית' });
       expect(within(h1).getByText('מבחנים פתוחים').nextSibling).toHaveTextContent('0');
     });
+    expect(asked).toEqual(['t1', 't2']);
+    server.events.removeAllListeners();
+  });
+
+  it('shows the counts of the whole year when there are no terms', async () => {
+    server.use(http.get('*/api/terms', () => HttpResponse.json({ items: [] })));
+    setup(TEACHER);
+    const h1 = await screen.findByRole('region', { name: 'ח1 · אנגלית' });
+    expect(within(h1).getByText('מבחנים פתוחים').nextSibling).toHaveTextContent('1');
+    expect(screen.queryByRole('combobox', { name: 'מחצית' })).not.toBeInTheDocument();
   });
 
   it('keeps the class and subject when a shortcut is used', async () => {

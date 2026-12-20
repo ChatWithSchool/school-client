@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { errorMessage } from '../../api/errors';
-import { TERMS, termOf, useGetMyTeachingQuery, type TeachingCard } from '../../api/teachingApi';
+import { useListTermsQuery, type TermDto } from '../../api/institutionApi';
+import { useGetMyTeachingQuery, type TeachingCard } from '../../api/teachingApi';
 import { ErrorState, ForbiddenState, LoadingSkeleton } from '../../components/StateViews';
 import { Button, EmptyState, MetricCard, PageHeader, Select } from '../../components/ui';
 import { canWrite, usePermission } from '../../features/auth/usePermission';
@@ -10,14 +11,39 @@ import { pathFor } from '../../routes/screens';
 /** The empty line under each number: the cards keep the height of the Figma frame. */
 const NO_TREND = ' ';
 
+/** Today as YYYY-MM-DD, in local time (the dates of the terms are days, not instants). */
+function today() {
+  const d = new Date();
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()]
+    .map((n) => String(n).padStart(2, '0'))
+    .join('-');
+}
+
+/** The term of today; between terms the open one, else the first. */
+function currentTerm(terms: TermDto[]) {
+  const day = today();
+  return (
+    terms.find((t) => t.startDate <= day && day <= t.endDate) ??
+    terms.find((t) => t.status === 'open') ??
+    terms[0]
+  );
+}
+
 /** G08 · My subjects: one block per class and subject the teacher teaches, with shortcuts. */
 export default function MySubjects() {
   const level = usePermission('G08');
-  // the current term first; the counts on the cards are of the chosen term
-  const [termId, setTermId] = useState(() => termOf(new Date()));
-  const { data, isLoading, isFetching, isError, error, refetch } = useGetMyTeachingQuery({
-    termId,
-  });
+  // the terms come from GET /terms; the current one first, the counts are of the chosen term
+  const { data: termList, isError: noTerms } = useListTermsQuery();
+  const terms = termList?.items ?? [];
+  const [chosen, setChosen] = useState<string>();
+  const termId = chosen ?? currentTerm(terms)?.id;
+  // wait for the terms, so the first counts are already of the current term; without terms
+  // (none, or /terms failed) the counts are of the whole year
+  const termsReady = termList !== undefined || noTerms;
+  const { data, isLoading, isFetching, isError, error, refetch } = useGetMyTeachingQuery(
+    termId ? { termId } : undefined,
+    { skip: !termsReady },
+  );
 
   if ((error as { status?: number } | undefined)?.status === 403) return <ForbiddenState />;
 
@@ -26,17 +52,19 @@ export default function MySubjects() {
       <PageHeader
         title="המקצועות שלי (מורה)"
         actions={
-          <Select
-            label="מחצית"
-            className="w-40"
-            options={TERMS.map((t) => ({ value: t.id, label: t.name }))}
-            value={termId}
-            onValueChange={setTermId}
-          />
+          terms.length > 0 && (
+            <Select
+              label="מחצית"
+              className="w-40"
+              options={terms.map((t) => ({ value: t.id, label: t.name }))}
+              value={termId}
+              onValueChange={setChosen}
+            />
+          )
         }
       />
 
-      {isLoading && <LoadingSkeleton />}
+      {(isLoading || !termsReady) && <LoadingSkeleton />}
       {isError && <ErrorState message={errorMessage(error)} onRetry={refetch} />}
       {data && data.items.length === 0 && (
         <EmptyState title="עוד לא שויכת לכיתה" text="פני להנהלה." />

@@ -29,6 +29,7 @@ import { rolesPrivacyHandlers } from './rolesPrivacy';
 import { reportHandlers } from './reports';
 import { gradingHandlers } from './grading';
 import { institutionHandlers } from './institutions';
+import { MOCK_TERMS } from './terms';
 
 /**
  * Mock API. Add handlers for your endpoints so your screen works before the server is ready.
@@ -47,11 +48,6 @@ const MOCK_INSTITUTION = {
   contactEmail: 'office@school.example',
   activeYearId: 'y2026',
 };
-
-const MOCK_TERMS = [
-  { id: 't1', name: "מחצית א'", startDate: '2026-09-01', endDate: '2027-01-31', status: 'closed' },
-  { id: 't2', name: "מחצית ב'", startDate: '2027-02-01', endDate: '2027-06-30', status: 'open' },
-];
 
 /** Parents who already have an account. Any other email is an invitation (a temporary userId). */
 const EXISTING_PARENTS: Record<string, { userId: string; name: string }> = {
