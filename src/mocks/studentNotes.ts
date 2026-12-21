@@ -119,7 +119,7 @@ export const studentNotesHandlers = [
     else if (body.text.trim().length > 2000) {
       details.push({ field: 'text', message: 'התיאור ארוך מדי' });
     }
-      if (details.length) {
+    if (details.length) {
       return err(400, 'VALIDATION_ERROR', 'הנתונים שנשלחו אינם תקינים', details);
     }
 
