@@ -8,8 +8,9 @@ import type {
   List,
   Page,
   SchoolEvent,
+  Student,
 } from '../../api/types';
-import { CLASS_ID } from '.';
+import { CLASSES, CLASS_ID } from '.';
 
 const API = import.meta.env.VITE_API_URL;
 const TEACHER = 'mock.mor.dahan@school.example';
@@ -161,6 +162,13 @@ describe('shared collection mocks', () => {
 
     const december = await get<List<SchoolEvent>>('/events?from=2026-12-01&to=2026-12-31');
     expect(december.body.items.map((e) => e.type)).toEqual(['vacation']);
+  });
+
+  it('returns the class name with the student card', async () => {
+    const { status, body } = await get<Student>('/students/stu-5');
+    expect(status).toBe(200);
+    expect(body.classId).toBeTruthy();
+    expect(body.className).toBe(CLASSES.find((c) => c.id === body.classId)?.name);
   });
 
   it('returns student tags as a list of labels', async () => {
