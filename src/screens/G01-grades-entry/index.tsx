@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { GradeCell, MetricCard, PageHeader, Table, type TableColumn } from '../../components/ui';
+import {
+  Alert,
+  GradeCell,
+  MetricCard,
+  PageHeader,
+  Table,
+  type TableColumn,
+} from '../../components/ui';
 import {
   EmptyState,
   ErrorState,
@@ -10,6 +17,9 @@ import { errorMessage } from '../../api/errors';
 import { useGetMeQuery } from '../../api/authApi';
 import { useAppSelector } from '../../app/hooks';
 import { canWrite, usePermission } from '../../features/auth/usePermission';
+
+/** A grade as typed: digits, an optional decimal part and an optional leading minus. */
+const GRADE_PATTERN = /^-?\d+(\.\d+)?$/;
 
 type GradeRow = {
   id: string;
@@ -99,6 +109,8 @@ export default function Screen({
   const [rows, setRows] = useState<GradeRow[]>();
   // permissions matrix: management 'read' (view only), a teacher 'scoped', other roles none
   const token = useAppSelector((state) => state.auth.token);
+  // usePermission reads the same query, but returns undefined both while it loads and when there
+  // is no access; `me` tells them apart, so the forbidden state does not flash during loading
   const { data: me } = useGetMeQuery(undefined, { skip: !token });
   const level = usePermission('G01');
   const readOnly = !canWrite(level);
@@ -186,11 +198,12 @@ export default function Screen({
     if (!currentRow) return;
 
     if (sanitized !== '') {
-      const nextValue = Number(sanitized);
-      if (!Number.isFinite(nextValue) || nextValue < 0 || nextValue > 100) {
-        const message = Number.isFinite(nextValue)
-          ? 'הציון חייב להיות בין 0 ל-100'
-          : 'הציון חייב להיות מספר';
+      // only digits with an optional decimal part: Number() alone also takes '1e2' and '0x1F'.
+      // A leading minus is a number too, so -5 gets the range message and not this one.
+      const isNumber = GRADE_PATTERN.test(sanitized);
+      const nextValue = isNumber ? Number(sanitized) : NaN;
+      if (!isNumber || nextValue < 0 || nextValue > 100) {
+        const message = isNumber ? 'הציון חייב להיות בין 0 ל-100' : 'הציון חייב להיות מספר';
         cancelSave(id);
         setRows((current) =>
           current?.map((row) =>
@@ -382,10 +395,9 @@ export default function Screen({
         <div className="rounded-md border border-line bg-surface px-3 py-2 text-body text-fg-secondary">
           מועד
         </div>
-        {readOnly && level && (
-          <p className="text-body text-fg-secondary">צפייה בלבד: אין אפשרות לשנות ציונים.</p>
-        )}
       </div>
+
+      {readOnly && level && <Alert tone="info">צפייה בלבד: אין אפשרות לשנות ציונים.</Alert>}
 
       <section className="rounded-xl border border-line bg-surface p-3 shadow-xs">
         {loadError ? (

@@ -50,6 +50,26 @@ describe('G01 grades entry screen', () => {
     expect(gradeInput).toHaveAccessibleDescription('הציון חייב להיות מספר');
   });
 
+  it.each(['1e2', '0x1F', '.5', '5.'])('does not take %s as a grade', async (value) => {
+    renderScreen();
+
+    const gradeInput = await editableGrade('שירה דוד');
+    fireEvent.change(gradeInput, { target: { value } });
+
+    expect(gradeInput).toHaveAccessibleDescription('הציון חייב להיות מספר');
+  });
+
+  it('keeps the range message for a negative grade and takes a decimal one', async () => {
+    renderScreen();
+
+    const gradeInput = await editableGrade('שירה דוד');
+    fireEvent.change(gradeInput, { target: { value: '-5' } });
+    expect(gradeInput).toHaveAccessibleDescription('הציון חייב להיות בין 0 ל-100');
+
+    fireEvent.change(gradeInput, { target: { value: '87.5' } });
+    expect(gradeInput).not.toHaveAttribute('aria-invalid', 'true');
+  });
+
   it('renders the grade entry header and updates the class average immediately', async () => {
     renderScreen();
 
