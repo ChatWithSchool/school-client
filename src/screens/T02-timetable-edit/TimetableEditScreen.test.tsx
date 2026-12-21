@@ -1,5 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http } from 'msw';
+import { err } from '../../mocks/http';
+import { server } from '../../mocks/server';
 import { STAFF } from '../../mocks/shared';
 import { renderWithProviders } from '../../test/utils';
 import TimetableEditScreen from './index';
@@ -160,6 +163,14 @@ describe('TimetableEditScreen (T02)', () => {
       await screen.findByRole('button', { name: /יום ראשון, שיעור 1: משבצת פנויה/ }),
     ).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  test('the teacher picker reads GET /teachers, not /staff (a coordinator has no access to I04)', async () => {
+    // /staff belongs to I04: a coordinator gets 403 there. The picker must still be filled.
+    server.use(http.get('*/api/staff', () => err(403, 'FORBIDDEN', 'אין הרשאה לפעולה זו')));
+    const user = await renderScreen();
+    await user.click(screen.getByRole('combobox', { name: /מורה/ }));
+    expect(await screen.findByRole('option', { name: ENG_TEACHER })).toBeInTheDocument();
   });
 
   test('shows "no permission" to a parent', async () => {
