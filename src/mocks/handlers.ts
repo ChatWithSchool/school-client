@@ -22,6 +22,7 @@ import { shared } from './shared';
 import { sharedHandlers } from './shared/handlers';
 import { studentsImportHandlers } from './studentsImport';
 import { studentTransferHandlers } from './studentTransfer';
+import { studentNotesHandlers } from './studentNotes';
 import { subjectsAssignmentsHandlers } from './subjectsAssignments';
 import { teachingHandlers } from './teaching';
 import { usersHandlers } from './users';
@@ -217,6 +218,7 @@ export const handlers = [
   }),
 
   ...inviteHandlers,
+  ...studentNotesHandlers,
   http.get('*/api/staff/available', ({ request }) => {
     const a = authz(request, 'T03', 'read');
     if (a.res) return a.res;
