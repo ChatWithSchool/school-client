@@ -6,10 +6,13 @@ export function missingGradeLabel(subjectName: string, missingCount: number) {
   return `${subjectName} – ${missingCount} ציונים חסרים`;
 }
 
-export function getMissingGrades(subjects: TranscriptSubject[]) {
+export function getMissingGrades(
+  subjects: TranscriptSubject[],
+  subjectNames: Record<string, string> = {},
+) {
   return subjects
     .map((subject) => ({
-      subjectName: subject.subjectName ?? subject.subjectId,
+      subjectName: subjectNames[subject.subjectId] ?? subject.subjectName ?? subject.subjectId,
       missingCount: subject.missingCount ?? (subject.finalScore === null ? 1 : 0),
     }))
     .filter((subject) => subject.missingCount > 0);

@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw';
 import type { Page, Student, Transcript } from '../api/types';
 import { authz, err, userOf } from './http';
 import { CLASSES, STAFF, SUBJECTS, shared } from './shared';
+import { MOCK_TERMS } from './terms';
 
 const DEFAULT_PAGE_SIZE = 25;
 
@@ -50,7 +51,10 @@ export const reportHandlers = [
     if (a.res) return a.res;
     const student = shared.students.find((s) => s.id === params.studentId);
     if (!student) return err(404, 'NOT_FOUND', 'התלמיד לא נמצא');
-    const termId = new URL(request.url).searchParams.get('term') ?? 'term-1';
+    // Like the server: an unknown term id is a validation error.
+    const termId = new URL(request.url).searchParams.get('term') ?? MOCK_TERMS[0].id;
+    if (!MOCK_TERMS.some((term) => term.id === termId))
+      return err(400, 'VALIDATION_ERROR', 'מזהה מחצית לא תקין');
     const cls = CLASSES.find((c) => c.id === student.classId);
     const teacher = STAFF.find((t) => t.id === cls?.homeroomTeacherId);
     const assignments = shared.teachingAssignments.filter((a) => a.classId === student.classId);
