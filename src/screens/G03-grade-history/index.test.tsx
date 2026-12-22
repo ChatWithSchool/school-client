@@ -32,6 +32,9 @@ describe('G03 grade history screen', () => {
     });
 
     expect(await screen.findByText('אין נתוני היסטוריה להצגה.')).toBeInTheDocument();
+    expect(screen.getByText('הציון לא שונה מאז שהוזן.')).toBeInTheDocument();
+    // the history is read-only, so nothing here offers to add an item
+    expect(screen.queryByText(/אפשר להוסיף/)).not.toBeInTheDocument();
   });
 
   it('explains that a grade must be selected when the URL has no gradeId', () => {
