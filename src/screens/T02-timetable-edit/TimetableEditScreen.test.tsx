@@ -173,6 +173,15 @@ describe('TimetableEditScreen (T02)', () => {
     expect(await screen.findByRole('option', { name: ENG_TEACHER })).toBeInTheDocument();
   });
 
+  test('without the room list (GET /rooms fails) the grid still loads, with a warning', async () => {
+    server.use(http.get('*/api/rooms', () => err(404, 'NOT_FOUND', 'הנתיב לא נמצא')));
+    await renderScreen();
+    expect(
+      screen.getByText('רשימת החדרים לא זמינה כרגע. אפשר לצפות במערכת ולשבץ שיעורים ללא חדר.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('הנתיב לא נמצא')).not.toBeInTheDocument();
+  });
+
   test('shows "no permission" to a parent', async () => {
     renderWithProviders(<TimetableEditScreen />, { token: PARENT });
     expect(await screen.findByText('אין לך הרשאה לצפות בעמוד זה')).toBeInTheDocument();
