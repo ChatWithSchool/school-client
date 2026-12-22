@@ -130,7 +130,10 @@ export default function Screen() {
                 className="w-full"
                 // flush with the card, as in Figma: only a top line under the section head
                 wrapperClassName="!rounded-none !border-x-0 !border-b-0"
-                empty={<EmptyState title="אין נתוני היסטוריה להצגה." />}
+                // the default text offers to add an item, and the history is read-only
+                empty={
+                  <EmptyState title="אין נתוני היסטוריה להצגה." text="הציון לא שונה מאז שהוזן." />
+                }
               />
             )}
           </>
