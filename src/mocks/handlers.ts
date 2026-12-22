@@ -15,6 +15,7 @@ import {
 import { authz, err, userOf } from './http';
 import { inviteHandlers } from './invites';
 import { lessonHandlers } from './lessons';
+import { myDayHandlers } from './myDay';
 import { landingFor, permissionsFor } from './permissions';
 import { gradeHandlers } from './grades';
 import { joinInviteHandlers } from './joinInvite';
@@ -23,7 +24,7 @@ import { sharedHandlers } from './shared/handlers';
 import { studentsImportHandlers } from './studentsImport';
 import { studentTransferHandlers } from './studentTransfer';
 import { studentNotesHandlers } from './studentNotes';
-import { studentCardHandlers } from './studentCard';
+import { studentCardHandlers } from './studentCard';      // ← להוסיף
 import { subjectsAssignmentsHandlers } from './subjectsAssignments';
 import { teachingHandlers } from './teaching';
 import { usersHandlers } from './users';
@@ -216,7 +217,8 @@ export const handlers = [
 
   ...inviteHandlers,
   ...studentNotesHandlers,
-  ...studentCardHandlers,
+    ...studentNotesHandlers,
+  ...studentCardHandlers,      // ← להוסיף
   http.get('*/api/staff/available', ({ request }) => {
     const a = authz(request, 'T03', 'read');
     if (a.res) return a.res;
@@ -261,6 +263,7 @@ export const handlers = [
   ...institutionHandlers,
   ...rolesPrivacyHandlers,
   ...lessonHandlers,
+  ...myDayHandlers,
   ...sharedHandlers,
   ...subjectsAssignmentsHandlers,
   ...teachingHandlers,
