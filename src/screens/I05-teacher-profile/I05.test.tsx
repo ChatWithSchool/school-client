@@ -67,15 +67,20 @@ describe('I05 · teacher profile', () => {
     const phone = screen.getByLabelText('טלפון');
     await user.clear(phone);
     await user.type(phone, '052-7654321');
-    const start = screen.getByLabelText('תאריך תחילת עבודה');
-    await user.clear(start);
-    await user.type(start, '2021-09-01');
+    // the DatePicker opens on the current start date (the 1st of September): a week later
+    await user.click(screen.getByRole('combobox', { name: /תאריך תחילת עבודה/ }));
+    await user.keyboard('{ArrowDown}{Enter}');
     await user.click(screen.getByRole('button', { name: 'שמירה' }));
 
     expect(await screen.findByText('הפרטים נשמרו')).toBeInTheDocument();
-    expect(bodies).toEqual([{ phone: '052-7654321', startDate: '2021-09-01' }]);
+    expect(bodies).toHaveLength(1);
+    const sent = bodies[0] as { phone: string; startDate: string };
+    expect(sent.phone).toBe('052-7654321');
+    expect(sent.startDate).toMatch(/^\d{4}-09-08$/);
     await waitFor(() => expect(screen.getByLabelText('טלפון')).toHaveValue('052-7654321'));
-    expect(screen.getByLabelText('תאריך תחילת עבודה')).toHaveValue('01.09.2021');
+    expect(screen.getByLabelText('תאריך תחילת עבודה')).toHaveValue(
+      sent.startDate.split('-').reverse().join('.'),
+    );
   });
 
   test('a teacher edits her own phone; the start date stays read-only and is not sent', async () => {
@@ -114,6 +119,33 @@ describe('I05 · teacher profile', () => {
 
     await user.click(screen.getByRole('button', { name: 'ביטול' }));
     expect(screen.getByLabelText('טלפון')).toHaveValue('050-1234508');
+  });
+
+  test('emptying an existing phone is an error next to the field, and editing stays open', async () => {
+    const bodies = recordPatches();
+    const user = renderCard(MOR, MANAGER);
+    await user.click(await screen.findByRole('button', { name: 'עריכה' }));
+    await user.clear(screen.getByLabelText('טלפון'));
+    await user.click(screen.getByRole('button', { name: 'שמירה' }));
+
+    expect(await screen.findByText('אי אפשר למחוק טלפון, אפשר רק לעדכן')).toBeInTheDocument();
+    expect(bodies).toEqual([]);
+    // still editing: the save button is there and the field is still empty
+    expect(screen.getByRole('button', { name: 'שמירה' })).toBeInTheDocument();
+    expect(screen.getByLabelText('טלפון')).toHaveValue('');
+  });
+
+  test('a save error that is not about a field is shown in a danger alert above the form', async () => {
+    server.use(http.patch('*/api/staff/:id', () => err(500, 'INTERNAL', 'שגיאת שרת, נסו שוב')));
+    const user = renderCard(MOR, MANAGER);
+    await user.click(await screen.findByRole('button', { name: 'עריכה' }));
+    await user.type(screen.getByLabelText('שם משפחה'), 'א');
+    await user.click(screen.getByRole('button', { name: 'שמירה' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('השמירה נכשלה');
+    expect(alert).toHaveTextContent('שגיאת שרת, נסו שוב');
+    expect(screen.getByRole('button', { name: 'שמירה' })).toBeInTheDocument();
   });
 
   test('a field error from the server (400) is shown next to the field', async () => {

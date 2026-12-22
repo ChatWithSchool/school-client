@@ -19,7 +19,17 @@ import {
   LoadingSkeleton,
   NotFoundState,
 } from '../../components/StateViews';
-import { Badge, Button, PageHeader, Table, Tabs, TextField, useToast } from '../../components/ui';
+import {
+  Alert,
+  Badge,
+  Button,
+  DatePicker,
+  PageHeader,
+  Table,
+  Tabs,
+  TextField,
+  useToast,
+} from '../../components/ui';
 import { usePermission } from '../../features/auth/usePermission';
 
 const ROLE_LABELS: Record<RoleKey, string> = {
@@ -55,6 +65,17 @@ const toForm = (p: StaffProfileDetail): Form => ({
   phone: p.phone ?? '',
   startDate: p.startDate ?? '',
 });
+
+/** 'YYYY-MM-DD' as a local Date (for the DatePicker), and back */
+const toDate = (d: string) => {
+  if (!d) return null;
+  const [y, m, day] = d.split('-').map(Number);
+  return new Date(y, m - 1, day);
+};
+const fromDate = (d: Date | null) =>
+  d
+    ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    : '';
 
 /** 'YYYY-MM-DD' as dd.mm.yyyy */
 const showDate = (d: string | null) => (d ? d.split('-').reverse().join('.') : '—');
@@ -155,7 +176,11 @@ export default function TeacherProfileScreen() {
     const found: Partial<Record<Field, string>> = {};
     if (!form.firstName.trim()) found.firstName = 'חובה שם פרטי';
     if (!form.lastName.trim()) found.lastName = 'חובה שם משפחה';
-    if (form.phone.trim() && !PHONE.test(form.phone.trim())) found.phone = 'מספר טלפון לא תקין';
+    // the contract has no way to remove a phone (PATCH only sets one), so an emptied phone is an
+    // error and not a silent "nothing changed"
+    if (!form.phone.trim() && profile.phone) found.phone = 'אי אפשר למחוק טלפון, אפשר רק לעדכן';
+    else if (form.phone.trim() && !PHONE.test(form.phone.trim()))
+      found.phone = 'מספר טלפון לא תקין';
     if (Object.keys(found).length) {
       setErrors(found);
       return;
@@ -222,7 +247,11 @@ export default function TeacherProfileScreen() {
     <div className="space-y-6">
       {header(`${profile.firstName} ${profile.lastName}`, profile, actions)}
 
-      {saveError && <ErrorState message={saveError} />}
+      {saveError && (
+        <Alert tone="danger" title="השמירה נכשלה">
+          {saveError}
+        </Alert>
+      )}
 
       <Tabs
         label="פרופיל מורה"
@@ -257,12 +286,11 @@ export default function TeacherProfileScreen() {
                   onChange={(e) => change('phone', e.target.value)}
                 />
                 {editing && canEditStartDate ? (
-                  <TextField
+                  <DatePicker
                     label="תאריך תחילת עבודה"
-                    type="date"
-                    value={values.startDate}
+                    value={toDate(values.startDate)}
                     error={errors.startDate}
-                    onChange={(e) => change('startDate', e.target.value)}
+                    onChange={(d) => change('startDate', fromDate(d))}
                   />
                 ) : (
                   <TextField
