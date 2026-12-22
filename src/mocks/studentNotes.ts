@@ -80,6 +80,9 @@ function notes(): Record<string, StudentNote[]> {
   return store;
 }
 
+/** The notes of one student (used by the S03 summary mock to count the open notes). */
+export const listStudentNotesFor = (studentId: string): StudentNote[] => notes()[studentId] ?? [];
+
 /** For the tests: starts from the first data again. */
 export const resetStudentNotes = (): void => {
   store = null;

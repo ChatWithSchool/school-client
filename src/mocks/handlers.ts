@@ -23,6 +23,7 @@ import { sharedHandlers } from './shared/handlers';
 import { studentsImportHandlers } from './studentsImport';
 import { studentTransferHandlers } from './studentTransfer';
 import { studentNotesHandlers } from './studentNotes';
+import { studentCardHandlers } from './studentCard';
 import { subjectsAssignmentsHandlers } from './subjectsAssignments';
 import { staffProfileHandlers } from './staffProfile';
 import { teachingHandlers } from './teaching';
@@ -216,6 +217,7 @@ export const handlers = [
 
   ...inviteHandlers,
   ...studentNotesHandlers,
+  ...studentCardHandlers,
   http.get('*/api/staff/available', ({ request }) => {
     const a = authz(request, 'T03', 'read');
     if (a.res) return a.res;
