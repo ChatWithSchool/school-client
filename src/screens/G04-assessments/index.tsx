@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent, type Ref } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   useCreateAssessmentMutation,
@@ -18,6 +18,7 @@ import {
   Card,
   DatePicker,
   EmptyState,
+  Modal,
   PageHeader,
   Select,
   Table,
@@ -76,6 +77,120 @@ function validate(f: Form) {
   return out;
 }
 
+/** The state of one form. Creating and editing each have their own, so an edit keeps the draft. */
+function useAssessmentForm(initial: () => Form) {
+  const [form, setForm] = useState<Form>(initial);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState('');
+  const reset = (next: Form) => {
+    setForm(next);
+    setErrors({});
+    setFormError('');
+  };
+  return { form, setForm, errors, setErrors, formError, setFormError, reset };
+}
+type FormState = ReturnType<typeof useAssessmentForm>;
+
+/** The fields of an assessment, the same in the create card and in the edit dialog. */
+function AssessmentFields({
+  state: { form, setForm, errors, setErrors, formError },
+  cards,
+  locked = false,
+  first,
+}: {
+  state: FormState;
+  cards: TeachingCard[];
+  /** After grades were entered the assessment stays in its class and subject. */
+  locked?: boolean;
+  first?: Ref<HTMLButtonElement>;
+}) {
+  const classOptions = [...new Map(cards.map((c) => [c.classId, c.className ?? c.classId]))].map(
+    ([value, label]) => ({ value, label }),
+  );
+  const subjectOptions = [
+    ...new Map(
+      cards
+        .filter((c) => !form.classId || c.classId === form.classId)
+        .map((c) => [c.subjectId, c.subjectName ?? c.subjectId]),
+    ),
+  ].map(([value, label]) => ({ value, label }));
+
+  const set = <K extends keyof Form>(key: K, value: Form[K]) => {
+    setForm((f) => ({ ...f, [key]: value }));
+    setErrors(({ [key]: _, ...rest }) => rest);
+  };
+
+  // A Select whose value is not in its options yet (the form opened before /me/teaching
+  // answered) sends '' by itself; that is not a choice, and would empty the class and subject.
+  const chooseClass = (classId: string) => {
+    if (!classId) return;
+    const keeps = cards.some((c) => c.classId === classId && c.subjectId === form.subjectId);
+    setForm((f) => ({ ...f, classId, subjectId: keeps ? f.subjectId : '' }));
+    setErrors(({ classId: _, ...rest }) => rest);
+  };
+
+  return (
+    <>
+      {formError && <ErrorState message={formError} />}
+      <div className="grid grid-cols-2 gap-x-3 gap-y-4">
+        <Select
+          ref={first}
+          label="כיתה / קבוצה"
+          required
+          placeholder="בחירה"
+          options={classOptions}
+          value={form.classId}
+          onValueChange={chooseClass}
+          disabled={locked}
+          hint={locked ? 'כבר הוזנו ציונים, אי אפשר להחליף כיתה' : undefined}
+          error={errors.classId}
+        />
+        <TextField
+          label="שם"
+          required
+          placeholder="הקלידו כאן"
+          value={form.title}
+          onChange={(e) => set('title', e.target.value)}
+          error={errors.title}
+        />
+        <Select
+          label="סוג"
+          required
+          placeholder="בחירה"
+          options={KIND_OPTIONS}
+          value={form.type}
+          onValueChange={(v) => set('type', v as Kind)}
+          error={errors.type}
+        />
+        <Select
+          label="מקצוע"
+          required
+          placeholder="בחירה"
+          options={subjectOptions}
+          value={form.subjectId}
+          onValueChange={(v) => v && set('subjectId', v)}
+          disabled={locked}
+          error={errors.subjectId}
+        />
+        <TextField
+          label="משקל %"
+          placeholder="הקלידו כאן"
+          inputMode="numeric"
+          value={form.weight}
+          onChange={(e) => set('weight', e.target.value)}
+          error={errors.weight}
+        />
+        <DatePicker
+          label="תאריך"
+          value={form.date}
+          onChange={(d) => set('date', d)}
+          error={errors.date}
+        />
+      </div>
+    </>
+  );
+}
+
 /** G04 · Assessments: the teacher's tests and assignments, and a form to create or edit one. */
 export default function Assessments() {
   const level = usePermission('G04');
@@ -92,18 +207,14 @@ export default function Assessments() {
   const [params] = useSearchParams();
   const first = useRef<HTMLButtonElement>(null);
 
-  // after the render that opens the form (a locked select cannot take focus before it)
-  const focusForm = () => setTimeout(() => first.current?.focus());
-
   const [editing, setEditing] = useState<Assessment | null>(null);
   // from G08 ("מבחן חדש") the class and subject come already chosen
-  const [form, setForm] = useState<Form>(() => ({
+  const createForm = useAssessmentForm(() => ({
     ...EMPTY,
     classId: params.get('classId') ?? '',
     subjectId: params.get('subjectId') ?? '',
   }));
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [formError, setFormError] = useState('');
+  const editForm = useAssessmentForm(() => EMPTY);
   const [saved, setSaved] = useState<{ id: string; classId: string; subjectId: string } | null>(
     null,
   );
@@ -129,44 +240,14 @@ export default function Assessments() {
   }
   const offWeights = [...sums.values()].filter((s) => s.total !== 100);
 
-  const classOptions = [...new Map(cards.map((c) => [c.classId, c.className ?? c.classId]))].map(
-    ([value, label]) => ({ value, label }),
-  );
-  const subjectOptions = [
-    ...new Map(
-      cards
-        .filter((c) => !form.classId || c.classId === form.classId)
-        .map((c) => [c.subjectId, c.subjectName ?? c.subjectId]),
-    ),
-  ].map(([value, label]) => ({ value, label }));
-  // after grades were entered the assessment stays in its class and subject
-  const locked = Boolean(editing?.gradedCount);
-
-  const set = <K extends keyof Form>(key: K, value: Form[K]) => {
-    setForm((f) => ({ ...f, [key]: value }));
-    setErrors(({ [key]: _, ...rest }) => rest);
-  };
-
-  // A Select whose value is not in its options yet (the form opened before /me/teaching
-  // answered) sends '' by itself; that is not a choice, and would empty the class and subject.
-  const chooseClass = (classId: string) => {
-    if (!classId) return;
-    const keeps = cards.some((c) => c.classId === classId && c.subjectId === form.subjectId);
-    setForm((f) => ({ ...f, classId, subjectId: keeps ? f.subjectId : '' }));
-    setErrors(({ classId: _, ...rest }) => rest);
-  };
-
   const startNew = () => {
-    setEditing(null);
-    setForm(EMPTY);
-    setErrors({});
-    setFormError('');
-    focusForm();
+    createForm.reset(EMPTY);
+    first.current?.focus();
   };
 
   const startEdit = (a: Assessment) => {
     setEditing(a);
-    setForm({
+    editForm.reset({
       classId: a.classId,
       title: a.title,
       type: a.type,
@@ -174,44 +255,50 @@ export default function Assessments() {
       weight: a.weight === undefined ? '' : String(a.weight),
       date: a.date ? fromIso(a.date) : null,
     });
-    setErrors({});
-    setFormError('');
     setSaved(null);
-    focusForm();
   };
 
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault();
+  /** Checks the form and sends it. False when it was not saved: the form shows why. */
+  async function submit(state: FormState, send: (body: AssessmentInput) => Promise<void>) {
+    const { form } = state;
     const found = validate(form);
-    setErrors(found);
-    setFormError('');
-    if (Object.keys(found).length) return;
-    const body: AssessmentInput = {
-      title: form.title.trim(),
-      type: form.type as Kind,
-      classId: form.classId,
-      subjectId: form.subjectId,
-      date: form.date ? toIso(form.date) : null,
-      weight: form.weight.trim() ? Number(form.weight) : undefined,
-    };
+    state.setErrors(found);
+    state.setFormError('');
+    if (Object.keys(found).length) return false;
     try {
-      if (editing) {
-        await update({ id: editing.id, ...body }).unwrap();
-        toast({ tone: 'success', message: 'השינויים נשמרו' });
-        setSaved(null);
-      } else {
-        const { id } = await create(body).unwrap();
-        toast({ tone: 'success', message: 'המבחן נוצר' });
-        setSaved({ id, classId: body.classId, subjectId: body.subjectId });
-      }
-      setEditing(null);
-      setForm(EMPTY);
+      await send({
+        title: form.title.trim(),
+        type: form.type as Kind,
+        classId: form.classId,
+        subjectId: form.subjectId,
+        date: form.date ? toIso(form.date) : null,
+        weight: form.weight.trim() ? Number(form.weight) : undefined,
+      });
+      return true;
     } catch (err) {
       const fields = fieldErrors(err);
-      if (Object.keys(fields).length) setErrors(fields);
-      else setFormError(errorMessage(err));
+      if (Object.keys(fields).length) state.setErrors(fields);
+      else state.setFormError(errorMessage(err));
+      return false;
     }
   }
+
+  function onCreate(e: FormEvent) {
+    e.preventDefault();
+    void submit(createForm, async (body) => {
+      const { id } = await create(body).unwrap();
+      toast({ tone: 'success', message: 'המבחן נוצר' });
+      setSaved({ id, classId: body.classId, subjectId: body.subjectId });
+      createForm.reset(EMPTY);
+    });
+  }
+
+  const saveEdit = (id: string) =>
+    submit(editForm, async (body) => {
+      await update({ id, ...body }).unwrap();
+      toast({ tone: 'success', message: 'השינויים נשמרו' });
+      setEditing(null);
+    });
 
   const columns: TableColumn<Assessment>[] = [
     {
@@ -225,7 +312,11 @@ export default function Assessments() {
           {
             key: 'class',
             header: 'כיתה · מקצוע',
-            cell: (a: Assessment) => nameOf(cards, a.classId, a.subjectId),
+            // until /me/teaching answers there is no name, and an id says nothing
+            cell: (a: Assessment) =>
+              cards.some((c) => c.classId === a.classId && c.subjectId === a.subjectId)
+                ? nameOf(cards, a.classId, a.subjectId)
+                : '—',
           },
         ]
       : []),
@@ -309,9 +400,9 @@ export default function Assessments() {
 
       {writable && (
         <Card padding="M">
-          <form onSubmit={onSubmit} noValidate className="space-y-4" aria-labelledby="g04-form">
+          <form onSubmit={onCreate} noValidate className="space-y-4" aria-labelledby="g04-form">
             <h2 id="g04-form" className="text-h3 text-fg">
-              {editing ? 'עריכה' : 'יצירה'}
+              יצירה
             </h2>
             {saved && (
               <Alert tone="success" dismissible onDismiss={() => setSaved(null)}>
@@ -335,75 +426,29 @@ export default function Assessments() {
                 </div>
               </Alert>
             )}
-            {formError && <ErrorState message={formError} />}
-            <div className="grid grid-cols-2 gap-x-3 gap-y-4">
-              <Select
-                ref={first}
-                label="כיתה / קבוצה"
-                required
-                placeholder="בחירה"
-                options={classOptions}
-                value={form.classId}
-                onValueChange={chooseClass}
-                disabled={locked}
-                hint={locked ? 'כבר הוזנו ציונים, אי אפשר להחליף כיתה' : undefined}
-                error={errors.classId}
-              />
-              <TextField
-                label="שם"
-                required
-                placeholder="הקלידו כאן"
-                value={form.title}
-                onChange={(e) => set('title', e.target.value)}
-                error={errors.title}
-              />
-              <Select
-                label="סוג"
-                required
-                placeholder="בחירה"
-                options={KIND_OPTIONS}
-                value={form.type}
-                onValueChange={(v) => set('type', v as Kind)}
-                error={errors.type}
-              />
-              <Select
-                label="מקצוע"
-                required
-                placeholder="בחירה"
-                options={subjectOptions}
-                value={form.subjectId}
-                onValueChange={(v) => v && set('subjectId', v)}
-                disabled={locked}
-                error={errors.subjectId}
-              />
-              <TextField
-                label="משקל %"
-                placeholder="הקלידו כאן"
-                inputMode="numeric"
-                value={form.weight}
-                onChange={(e) => set('weight', e.target.value)}
-                error={errors.weight}
-              />
-              <DatePicker
-                label="תאריך"
-                value={form.date}
-                onChange={(d) => set('date', d)}
-                error={errors.date}
-              />
-            </div>
-            <div className="flex gap-2">
-              <Button type="submit" loading={creating || updating}>
-                {editing ? 'שמירת שינויים' : 'יצירה'}
-              </Button>
-              {editing && (
-                <Button variant="secondary" onClick={startNew}>
-                  ביטול
-                </Button>
-              )}
-            </div>
+            <AssessmentFields state={createForm} cards={cards} first={first} />
+            <Button type="submit" loading={creating}>
+              יצירה
+            </Button>
           </form>
         </Card>
       )}
+
+      <Modal
+        open={editing !== null}
+        onOpenChange={(open) => {
+          if (!open) setEditing(null);
+        }}
+        title="עריכה"
+        size="M"
+        confirmLabel="שמירת שינויים"
+        confirmLoading={updating}
+        onConfirm={() => (editing ? saveEdit(editing.id) : undefined)}
+      >
+        <div className="space-y-4">
+          <AssessmentFields state={editForm} cards={cards} locked={Boolean(editing?.gradedCount)} />
+        </div>
+      </Modal>
     </div>
   );
 }

@@ -93,13 +93,51 @@ describe('G04 assessments', () => {
     setup(TEACHER);
     await userEvent.click(await rowOf('מבחן אמצע'));
     expect(screen.getByRole('heading', { name: 'עריכה' })).toBeInTheDocument();
-    const weight = screen.getByLabelText('משקל %');
+    const weight = within(screen.getByRole('dialog')).getByLabelText('משקל %');
     expect(weight).toHaveValue('30');
     await userEvent.clear(weight);
     await userEvent.type(weight, '45');
     await userEvent.click(screen.getByRole('button', { name: 'שמירת שינויים' }));
     expect(await within(await rowOf('מבחן אמצע')).findByText('45%')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'יצירה' })).toBeInTheDocument();
+  });
+
+  it('opens the edit in a dialog, with the class and subject locked after grades', async () => {
+    setup(TEACHER);
+    await userEvent.type(await screen.findByLabelText(/^שם/), 'טיוטה');
+    await userEvent.click(await rowOf('בוחן אוצר מילים'));
+    const dialog = screen.getByRole('dialog', { name: 'עריכה' });
+    expect(within(dialog).getByLabelText(/^שם/)).toHaveValue('בוחן אוצר מילים');
+    expect(within(dialog).getByRole('combobox', { name: /כיתה \/ קבוצה/ })).toBeDisabled();
+    expect(within(dialog).getByRole('combobox', { name: /מקצוע/ })).toBeDisabled();
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'ביטול' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    // the edit does not touch what was already typed in the create form
+    expect(screen.getByLabelText(/^שם/)).toHaveValue('טיוטה');
+  });
+
+  it('keeps the dialog open and shows the reason when the edit is not saved', async () => {
+    server.use(
+      http.put('*/api/assessments/:id', () =>
+        HttpResponse.json(
+          { error: { code: 'CONFLICT', message: 'כבר הוזנו ציונים למבחן' } },
+          { status: 409 },
+        ),
+      ),
+    );
+    setup(TEACHER);
+    await userEvent.click(await rowOf('מבחן אמצע'));
+    const dialog = screen.getByRole('dialog', { name: 'עריכה' });
+    const title = within(dialog).getByLabelText(/^שם/);
+    await userEvent.clear(title);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'שמירת שינויים' }));
+    expect(within(dialog).getByText('חובה שם (לפחות 2 תווים)')).toBeInTheDocument();
+
+    await userEvent.type(title, 'שם חדש');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'שמירת שינויים' }));
+    expect(await within(dialog).findByText('כבר הוזנו ציונים למבחן')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'עריכה' })).toBeInTheDocument();
   });
 
   it('keeps the class and subject when the edit opens before the class list arrives', async () => {
