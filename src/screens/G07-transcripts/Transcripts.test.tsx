@@ -1,6 +1,8 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import type { Transcript } from '../../api/types';
+import { server } from '../../mocks/server';
 import { shared } from '../../mocks/shared';
 import { renderWithProviders } from '../../test/utils';
 import G07Transcripts from './index';
@@ -32,6 +34,48 @@ describe('G07 transcripts', () => {
     expect(await screen.findAllByText(`${student.firstName} ${student.lastName}`)).not.toHaveLength(
       0,
     );
+    expect(screen.getByRole('button', { name: 'הדפס תעודה' })).toBeEnabled();
+  });
+
+  it('uses the term ids of the server and names the subjects of a contract-only response', async () => {
+    const termId = '65f000000000000000000001';
+    const requestedTerms: (string | null)[] = [];
+    server.use(
+      http.get('*/api/terms', () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: termId,
+              name: 'מחצית א',
+              startDate: '2026-09-01',
+              endDate: '2027-01-31',
+              status: 'open',
+            },
+          ],
+        }),
+      ),
+      http.get('*/api/reports/transcript/:studentId', ({ params, request }) => {
+        requestedTerms.push(new URL(request.url).searchParams.get('term'));
+        return HttpResponse.json({
+          id: 'tr-1',
+          studentId: params.studentId,
+          classId: 'cls-h1',
+          termId,
+          version: 1,
+          subjects: [{ subjectId: 'sub-math', finalScore: 90 }],
+          homeroomNote: 'הערה לדוגמה',
+          generatedBy: 'user-1',
+          createdAt: '2026-11-01T00:00:00.000Z',
+        });
+      }),
+    );
+    renderWithProviders(<G07Transcripts />, { token: MANAGEMENT });
+    await chooseClassAndStudent('stu-17');
+
+    expect(await screen.findByRole('cell', { name: 'מתמטיקה' })).toBeInTheDocument();
+    expect(screen.getByText('הערה לדוגמה')).toBeInTheDocument();
+    expect(screen.queryByText('sub-math')).not.toBeInTheDocument();
+    expect(new Set(requestedTerms)).toEqual(new Set([termId]));
     expect(screen.getByRole('button', { name: 'הדפס תעודה' })).toBeEnabled();
   });
 
@@ -89,17 +133,17 @@ describe('G07 transcripts', () => {
 
   it('returns a transcript in the OpenAPI contract shape', async () => {
     const response = await fetch(
-      `${import.meta.env.VITE_API_URL}/reports/transcript/stu-20?term=term-1`,
+      `${import.meta.env.VITE_API_URL}/reports/transcript/stu-20?term=t1`,
       { headers: { Authorization: `Bearer ${MANAGEMENT}` } },
     );
     const transcript = (await response.json()) as Transcript;
 
     expect(response.status).toBe(200);
     expect(transcript).toMatchObject({
-      id: 'transcript-stu-20-term-1',
+      id: 'transcript-stu-20-t1',
       studentId: 'stu-20',
       classId: 'cls-h1',
-      termId: 'term-1',
+      termId: 't1',
       version: 1,
       homeroomNote: null,
       generatedBy: 'yuval.mizrahi@school.example',

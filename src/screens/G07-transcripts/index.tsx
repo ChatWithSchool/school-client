@@ -1,30 +1,28 @@
 import { useAppSelector } from '../../app/hooks';
 import { useGetMeQuery } from '../../api/authApi';
+import { useListTermsQuery } from '../../api/institutionApi';
 import { useGetTranscriptQuery } from '../../api/reportsApi';
 import type { Transcript } from '../../api/types';
 import { errorMessage } from '../../api/errors';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, PageHeader, Select } from '../../components/ui';
+import { Alert, Button, EmptyState, PageHeader, Select } from '../../components/ui';
 import { ErrorState, ForbiddenState, LoadingSkeleton } from '../../components/StateViews';
 import { canPrintTranscript, getMissingGrades, missingGradeLabel } from './missingGrades';
 import { useListStudentsQuery } from '../../api/selectionApi';
-import { useListClassesQuery } from '../../api/subjectsAssignmentsApi';
-
-const TERMS = [
-  { value: 'term-1', label: "מחצית א'" },
-  { value: 'term-2', label: "מחצית ב'" },
-];
+import { useListClassesQuery, useListSubjectsQuery } from '../../api/subjectsAssignmentsApi';
 
 function TranscriptPreview({
   data,
   studentName,
   className,
   termName,
+  subjectNames,
 }: {
   data: Transcript;
   studentName: string;
   className: string;
   termName: string;
+  subjectNames: Record<string, string>;
 }) {
   return (
     <div className="transcript-preview mx-auto w-full max-w-2xl rounded-xl border border-line bg-surface p-8 shadow-sm print:break-after-page print:border-none print:shadow-none">
@@ -55,7 +53,9 @@ function TranscriptPreview({
         <tbody>
           {data.subjects.map((row) => (
             <tr key={row.subjectId} className="border-b border-line last:border-0">
-              <td className="py-2 pe-4">{row.subjectName ?? row.subjectId}</td>
+              <td className="py-2 pe-4">
+                {subjectNames[row.subjectId] ?? row.subjectName ?? row.subjectId}
+              </td>
               <td className="py-2 text-center">
                 {row.finalScore !== null ? (
                   row.finalScore
@@ -74,10 +74,14 @@ function TranscriptPreview({
           {data.homeroomTeacher && (
             <span className="text-label text-fg-secondary">{data.homeroomTeacher}</span>
           )}
-          <div className="flex h-20 flex-col justify-center gap-8">
-            <div className="h-px w-full bg-line" />
-            <div className="h-px w-full bg-line" />
-          </div>
+          {data.homeroomNote ? (
+            <p>{data.homeroomNote}</p>
+          ) : (
+            <div className="flex h-20 flex-col justify-center gap-8">
+              <div className="h-px w-full bg-line" />
+              <div className="h-px w-full bg-line" />
+            </div>
+          )}
         </div>
         <div className="flex gap-8">
           <div className="flex flex-1 flex-col gap-2">
@@ -101,6 +105,7 @@ function SingleTranscript({
   studentName,
   className,
   termName,
+  subjectNames,
 }: {
   studentId: string;
   termId: string;
@@ -108,6 +113,7 @@ function SingleTranscript({
   studentName: string;
   className: string;
   termName: string;
+  subjectNames: Record<string, string>;
 }) {
   const { data, isLoading, isError, error, refetch } = useGetTranscriptQuery({ studentId, termId });
 
@@ -124,6 +130,7 @@ function SingleTranscript({
       studentName={studentName}
       className={className}
       termName={termName}
+      subjectNames={subjectNames}
     />
   );
 }
@@ -133,10 +140,15 @@ export default function G07Transcripts() {
   const me = useGetMeQuery(undefined, { skip: !token });
   const permission = me.data?.permissions['G07'];
 
-  const [termId, setTermId] = useState('term-1');
+  const [chosenTermId, setChosenTermId] = useState('');
   const [classId, setClassId] = useState('');
   const [studentId, setStudentId] = useState('');
   const [transcriptResults, setTranscriptResults] = useState<Record<string, Transcript>>({});
+  const terms = useListTermsQuery(undefined, { skip: !token || !permission });
+  // GET /subjects needs I06, which homeroom teachers do not have.
+  const subjects = useListSubjectsQuery(undefined, {
+    skip: !token || !permission || !me.data?.permissions['I06'],
+  });
   const classes = useListClassesQuery(undefined, { skip: !token || !permission });
   const students = useListStudentsQuery({ classId }, { skip: !classId || !token || !permission });
 
@@ -146,6 +158,12 @@ export default function G07Transcripts() {
     );
   }, []);
 
+  const availableTerms = terms.data?.items ?? [];
+  const termOptions = availableTerms.map((term) => ({ value: term.id, label: term.name }));
+  const termId = chosenTermId || (availableTerms[0]?.id ?? '');
+  const subjectNames = Object.fromEntries(
+    (subjects.data?.items ?? []).map((subject) => [subject.id, subject.name]),
+  );
   const classOptions =
     classes.data?.items.map((c) => ({ value: c.id, label: `כיתה ${c.name}` })) ?? [];
   const classStudents = classId ? (students.data ?? []) : [];
@@ -155,12 +173,17 @@ export default function G07Transcripts() {
   }));
   const selectedClass = classes.data?.items.find((c) => c.id === classId);
   const selectedStudent = classStudents.find((student) => student.id === studentId);
-  const selectedTerm = TERMS.find((term) => term.value === termId);
+  const selectedTerm = availableTerms.find((term) => term.id === termId);
 
   if (!token || me.isLoading) return <LoadingSkeleton />;
   if (me.isError)
     return <ErrorState message={errorMessage(me.error)} onRetry={() => void me.refetch()} />;
   if (!permission) return <ForbiddenState />;
+  if (terms.isLoading || subjects.isLoading) return <LoadingSkeleton rows={4} />;
+  if (terms.isError)
+    return <ErrorState message={errorMessage(terms.error)} onRetry={() => void terms.refetch()} />;
+  if (!availableTerms.length)
+    return <EmptyState variant="first-use" title="לא הוגדרו מחציות לשנת הלימודים." text="" />;
   if (classes.isLoading || (classId && students.isLoading)) return <LoadingSkeleton rows={4} />;
   if (classes.isError)
     return (
@@ -181,7 +204,7 @@ export default function G07Transcripts() {
       (isStudent ? data.studentId === studentId : isClass),
   );
   const allMissing = transcripts.flatMap((transcript) =>
-    getMissingGrades(transcript.subjects).map((missing) => {
+    getMissingGrades(transcript.subjects, subjectNames).map((missing) => {
       const student = classStudents.find((item) => item.id === transcript.studentId);
       return {
         studentName: isClass
@@ -207,11 +230,11 @@ export default function G07Transcripts() {
         <div className="print:hidden flex flex-wrap gap-4">
           <Select
             label="מחצית"
-            options={TERMS}
+            options={termOptions}
             value={termId}
             onValueChange={(value) => {
               setTranscriptResults({});
-              setTermId(value);
+              setChosenTermId(value);
             }}
             className="w-48"
           />
@@ -256,7 +279,8 @@ export default function G07Transcripts() {
                 : studentId
             }
             className={selectedClass?.name ?? ''}
-            termName={selectedTerm?.label ?? ''}
+            termName={selectedTerm?.name ?? ''}
+            subjectNames={subjectNames}
           />
         )}
 
@@ -269,7 +293,8 @@ export default function G07Transcripts() {
               onLoaded={handleTranscriptLoaded}
               studentName={`${s.firstName} ${s.lastName}`}
               className={selectedClass?.name ?? ''}
-              termName={selectedTerm?.label ?? ''}
+              termName={selectedTerm?.name ?? ''}
+              subjectNames={subjectNames}
             />
           ))}
 
