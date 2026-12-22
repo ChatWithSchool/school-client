@@ -3,12 +3,37 @@ export type Page<T> = { items: T[]; total: number; page: number; size: number };
 /** A list without paging (the *List schemas in the contract). */
 export type List<T> = { items: T[] };
 
+/** GET /teachers (I06, T02): a teacher in the picker, TeacherOption in the contract */
+export type TeacherOption = { id: string; firstName: string; lastName: string };
+
+export type Student = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  nationalId: string;
+  birthDate?: string;
+  classId?: string;
+  /** the class name, filled by the server in GET /students/{id} (S03); null with no class */
+  className?: string | null;
+  tags?: string[];
+  status?: 'active' | 'inactive';
+};
+
 export type ApiErrorBody = {
   error: { code: string; message: string; details?: { field: string; message: string }[] };
 };
 
 export type Me = {
-  user: { id: string; firstName: string; lastName: string; email: string; roles: string[] };
+  user: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    email: string;
+    institutionId: string;
+    roles: string[];
+    /** the student herself, or a parent's children; empty for staff (G02, S03) */
+    students: { id: string; firstName: string; lastName: string }[];
+  };
   /** screen id -> access level; a missing screen means no access */
   permissions: Record<string, Level>;
   landing: string;
@@ -116,6 +141,45 @@ export type GradeFeedback = {
   studentId: string;
   text: string;
   authorId: string;
+  createdAt: string;
+};
+
+export type TranscriptSubject = {
+  subjectId: string;
+  finalScore: number | null;
+  /** Display-only mock field; not part of the Transcript contract. */
+  subjectName?: string;
+  /** Display-only mock field; not part of the Transcript contract. */
+  missingCount?: number;
+};
+
+export type Transcript = {
+  id: string;
+  studentId: string;
+  classId: string;
+  termId: string;
+  version: number;
+  subjects: TranscriptSubject[];
+  homeroomNote: string | null;
+  generatedBy: string;
+  createdAt: string;
+  /** Display-only mock field; not part of the Transcript contract. */
+  homeroomTeacher?: string;
+};
+
+export type GradeChange = {
+  id: string;
+  gradeId: string;
+  studentId: string;
+  assessmentId: string;
+  changedBy: string;
+  /** The server adds the names (contract, optional); when absent, the UI shows the ID. */
+  changedByName?: string;
+  studentName?: string;
+  subjectName?: string;
+  oldScore: number | null;
+  newScore: number | null;
+  reason: string | null;
   createdAt: string;
 };
 

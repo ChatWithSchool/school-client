@@ -77,6 +77,7 @@ props ודוגמאות לכל רכיב: מדריך הרכיבים המשותפי
 - `GET /students/{id}`
 - `GET /students/{id}/summary`
 - `POST /students/{id}/tags`
+- `DELETE /students/{id}/tags/{tag}`
   החוזה המלא ב-`openapi/openapi.yaml`.
 
 ## אוספים (Mongoose)

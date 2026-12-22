@@ -64,6 +64,8 @@ props ודוגמאות לכל רכיב: מדריך הרכיבים המשותפי
 ## API
 
 - `GET/POST /rooms`
+- `PUT /rooms/{id}`
+- `POST /rooms/{id}/deactivate`
   החוזה המלא ב-`openapi/openapi.yaml`.
 
 ## אוספים (Mongoose)

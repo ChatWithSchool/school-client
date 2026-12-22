@@ -63,6 +63,7 @@ props ודוגמאות לכל רכיב: מדריך הרכיבים המשותפי
 ## API
 
 - `GET/POST /assessments`
+- `PUT /assessments/{id}`
   החוזה המלא ב-`openapi/openapi.yaml`.
 
 ## אוספים (Mongoose)

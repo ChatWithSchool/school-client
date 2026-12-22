@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import type { Invite, List, Page } from '../../api/types';
-import { err, userOf } from '../http';
-import { CLASSES, shared } from '.';
+import { authz, err, userOf } from '../http';
+import { CLASSES, STAFF, shared } from '.';
 
 // GET handlers of the shared collections, in the shapes of openapi.yaml. Several screens read
 // each collection, so these only check that the user is signed in (401). The write handlers,
@@ -103,6 +103,22 @@ export const sharedHandlers = [
     return HttpResponse.json(listOf(shared.grades.filter((g) => g.assessmentId === params.id)));
   }),
 
+  // the student card (S03): the linked parents (guardians) come with it, and the class name,
+  // because a teacher or a parent has no access to GET /classes (S04)
+  http.get('*/api/students/:id', ({ params, request }) => {
+    const denied = unauthenticated(request);
+    if (denied) return denied;
+
+    const student = shared.students.find((s) => s.id === params.id);
+
+    if (!student) {
+      return err(404, 'NOT_FOUND', 'התלמיד לא נמצא');
+    }
+
+    const className = CLASSES.find((c) => c.id === student.classId)?.name ?? null;
+    return HttpResponse.json({ ...student, className });
+  }),
+
   // the tags are the labels in Student.tags, so the list is of strings
   http.get('*/api/students/:id/tags', ({ params, request }) => {
     const denied = unauthenticated(request);
@@ -137,5 +153,23 @@ export const sharedHandlers = [
     const denied = unauthenticated(request);
     if (denied) return denied;
     return HttpResponse.json(pageOf(shared.attendanceAlerts));
+  }),
+
+  // GET /teachers (I06, T02): the teacher picker. Open to anyone with access to I06 or T02, as
+  // authorizeAny on the server. Only id and name, active teachers, sorted by last and first name.
+  http.get('*/api/teachers', ({ request }) => {
+    const i06 = authz(request, 'I06', 'read');
+    const auth = i06.res ? authz(request, 'T02', 'read') : i06;
+    if (auth.res) return auth.res;
+    const items = STAFF.filter(
+      (s) => s.status === 'active' && s.roles.some((r) => r === 'teacher' || r === 'homeroom'),
+    )
+      .sort(
+        (a, b) =>
+          a.lastName.localeCompare(b.lastName, 'he') ||
+          a.firstName.localeCompare(b.firstName, 'he'),
+      )
+      .map(({ id, firstName, lastName }) => ({ id, firstName, lastName }));
+    return HttpResponse.json(listOf(items));
   }),
 ];

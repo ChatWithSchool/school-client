@@ -65,7 +65,7 @@ props ודוגמאות לכל רכיב: מדריך הרכיבים המשותפי
 
 ## API
 
-- `POST /institutions`
+- `POST /institutions` (נדחה מגרסה 1)
 - `POST /institutions/{id}/structure`
   החוזה המלא ב-`openapi/openapi.yaml`.
 
