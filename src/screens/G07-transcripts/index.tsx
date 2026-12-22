@@ -160,7 +160,8 @@ export default function G07Transcripts() {
 
   const availableTerms = terms.data?.items ?? [];
   const termOptions = availableTerms.map((term) => ({ value: term.id, label: term.name }));
-  const termId = chosenTermId || (availableTerms[0]?.id ?? '');
+  const defaultTerm = availableTerms.find((term) => term.status === 'open') ?? availableTerms[0];
+  const termId = chosenTermId || (defaultTerm?.id ?? '');
   const subjectNames = Object.fromEntries(
     (subjects.data?.items ?? []).map((subject) => [subject.id, subject.name]),
   );

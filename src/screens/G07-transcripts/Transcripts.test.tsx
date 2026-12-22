@@ -79,6 +79,29 @@ describe('G07 transcripts', () => {
     expect(screen.getByRole('button', { name: 'הדפס תעודה' })).toBeEnabled();
   });
 
+  it.each([
+    { second: 'open', expected: 'מחצית ב' },
+    { second: 'closed', expected: 'מחצית א' },
+  ])(
+    'selects $expected by default when the second term is $second',
+    async ({ second, expected }) => {
+      const dates = { startDate: '2026-09-01', endDate: '2027-01-31' };
+      server.use(
+        http.get('*/api/terms', () =>
+          HttpResponse.json({
+            items: [
+              { id: 'first', name: 'מחצית א', status: 'closed', ...dates },
+              { id: 'second', name: 'מחצית ב', status: second, ...dates },
+            ],
+          }),
+        ),
+      );
+      renderWithProviders(<G07Transcripts />, { token: MANAGEMENT });
+
+      expect(await screen.findByRole('combobox', { name: 'מחצית' })).toHaveTextContent(expected);
+    },
+  );
+
   it('keeps printing disabled and shows the missing-grades warning', async () => {
     renderWithProviders(<G07Transcripts />, { token: MANAGEMENT });
     await chooseClassAndStudent('stu-20');
