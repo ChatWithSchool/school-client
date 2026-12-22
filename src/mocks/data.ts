@@ -1,3 +1,4 @@
+import type { LessonSubstitution } from '../api/substitutesApi';
 import type { Announcement } from '../api/types';
 import { resetShared } from './shared';
 
@@ -42,27 +43,15 @@ export let announcements: Announcement[] = seed();
 /** Puts all the mock data back to the seed (the test setup calls it after every test). */
 export const resetData = (): void => {
   announcements = seed();
-  t03UncoveredLessons = seedUncovered();
+  t03Substitutions = [];
   resetShared();
 };
 export const addAnnouncement = (a: Announcement): void => {
   announcements = [a, ...announcements];
 };
 
-/* T03: substitutes demo data */
-export const t03AvailableTeachers = [
-  { id: 't1', name: 'דנה כהן', subjects: 'מתמטיקה, פיזיקה', hoursThatDay: 3 },
-  { id: 't2', name: 'רות לוי', subjects: 'אנגלית', hoursThatDay: 2 },
-  { id: 't3', name: 'מיכל אברהם', subjects: 'תנ"ך, היסטוריה', hoursThatDay: 4 },
-];
-
-const seedUncovered = () => [
-  { id: 'l1', lessonNumber: 3, className: 'ז׳1', subject: 'מתמטיקה', absentTeacher: 'שרה גולד' },
-  { id: 'l2', lessonNumber: 5, className: 'ח׳2', subject: 'אנגלית', absentTeacher: 'שרה גולד' },
-];
-
-/** Lessons without a teacher. A substitution removes the lesson from this list. */
-export let t03UncoveredLessons = seedUncovered();
-export const removeUncoveredLesson = (id: string): void => {
-  t03UncoveredLessons = t03UncoveredLessons.filter((l) => l.id !== id);
+/* T03: the substitutes assigned in the mock (LessonSubstitution in openapi.yaml) */
+export let t03Substitutions: LessonSubstitution[] = [];
+export const addSubstitution = (s: LessonSubstitution): void => {
+  t03Substitutions = [...t03Substitutions, s];
 };

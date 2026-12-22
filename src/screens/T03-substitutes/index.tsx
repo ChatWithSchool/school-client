@@ -1,76 +1,82 @@
 import { useState } from 'react';
+import { errorMessage } from '../../api/errors';
+import { useListLessonTeachersQuery, useListLessonsQuery } from '../../api/lessonsApi';
+import { useListClassesQuery, useListSubjectsQuery } from '../../api/subjectsAssignmentsApi';
 import {
   useAssignSubstituteMutation,
   useListAvailableTeachersQuery,
-  useListUncoveredLessonsQuery,
   type AvailableTeacher,
 } from '../../api/substitutesApi';
-import { errorMessage } from '../../api/errors';
-import { Alert, Badge, Button, Card, PageHeader, Select, Table } from '../../components/ui';
-import type { TableColumn } from '../../components/ui';
 import {
   EmptyState,
   ErrorState,
   ForbiddenState,
   LoadingSkeleton,
 } from '../../components/StateViews';
+import { Alert, Button, Card, DatePicker, PageHeader, Select, Table } from '../../components/ui';
+import type { TableColumn } from '../../components/ui';
 import { canWrite, usePermission } from '../../features/auth/usePermission';
 
-const DAY_OPTIONS = [
-  { value: 'all', label: 'הכול' },
-  { value: 'sun', label: 'ראשון' },
-  { value: 'mon', label: 'שני' },
-  { value: 'tue', label: 'שלישי' },
-  { value: 'wed', label: 'רביעי' },
-  { value: 'thu', label: 'חמישי' },
-];
+const SLOT_OPTIONS = Array.from({ length: 10 }, (_, i) => ({
+  value: String(i + 1),
+  label: `שיעור ${i + 1}`,
+}));
 
-const SLOT_OPTIONS = [
-  { value: 'all', label: 'הכול' },
-  { value: '1', label: 'שיעור 1 (08:00)' },
-  { value: '2', label: 'שיעור 2 (08:50)' },
-  { value: '3', label: 'שיעור 3 (09:50)' },
-  { value: '4', label: 'שיעור 4 (10:40)' },
-];
-
-/** Today as YYYY-MM-DD in local time. A substitute covers this one day only. */
-const today = () => new Date().toLocaleDateString('en-CA');
+/** The day as 'YYYY-MM-DD' in local time, the format the server expects. */
+const toDay = (d: Date) => d.toLocaleDateString('en-CA');
 
 export default function Screen() {
   const level = usePermission('T03');
-  const [day, setDay] = useState('all');
-  const [slot, setSlot] = useState('all');
+  const [day, setDay] = useState(() => new Date());
+  const [slot, setSlot] = useState('1');
   const [lessonId, setLessonId] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
   const [assignError, setAssignError] = useState<string | null>(null);
 
-  const teachersQuery = useListAvailableTeachersQuery({ date: day, slot });
-  const uncoveredQuery = useListUncoveredLessonsQuery();
+  const date = toDay(day);
+  const teachersQuery = useListAvailableTeachersQuery(
+    { date, slot },
+    { refetchOnMountOrArgChange: true },
+  );
+  const lessonsQuery = useListLessonsQuery();
+  // the server returns ids: these three lists give the names
+  const { data: classes } = useListClassesQuery();
+  const { data: subjects } = useListSubjectsQuery();
+  const { data: staff } = useListLessonTeachersQuery();
   const [assign, { isLoading: assigning }] = useAssignSubstituteMutation();
 
+  const className = (id: string) => classes?.items.find((c) => c.id === id)?.name ?? '';
+  const subjectName = (id: string) => subjects?.items.find((s) => s.id === id)?.name ?? '';
+  const teacherName = (id: string) => {
+    const t = staff?.items.find((s) => s.id === id);
+    return t ? `${t.firstName} ${t.lastName}` : '';
+  };
+
   const teachers = teachersQuery.data?.items ?? [];
-  const uncovered = uncoveredQuery.data?.items ?? [];
-  // the lesson to cover: the chosen one, or the first in the list
-  const selectedId = uncovered.some((l) => l.id === lessonId) ? lessonId : (uncovered[0]?.id ?? '');
-  const lessonOptions = uncovered.map((l) => ({
-    value: l.id,
-    label: `שיעור ${l.lessonNumber} · ${l.subject} · ${l.className}`,
-  }));
+  // the weekly lessons that take place on the chosen day and hour
+  const lessons = (lessonsQuery.data?.items ?? []).filter(
+    (l) => l.dayOfWeek === day.getDay() && l.period === Number(slot),
+  );
+  const selectedId = lessons.some((l) => l.id === lessonId) ? lessonId : '';
 
   const status = (teachersQuery.error as { status?: number } | undefined)?.status;
-  if (status === 403 || (level === undefined && teachersQuery.isError)) return <ForbiddenState />;
+  if (status === 403) return <ForbiddenState />;
 
-  async function onAssign(teacher: AvailableTeacher) {
+  function clearMessages() {
     setNotice(null);
     setAssignError(null);
+  }
+
+  async function onAssign(teacher: AvailableTeacher) {
+    clearMessages();
     try {
       await assign({
         lessonId: selectedId,
-        date: today(),
-        substituteTeacherId: teacher.id,
+        date,
+        substituteTeacherId: teacher.teacherId,
       }).unwrap();
-      setNotice(`השיבוץ של ${teacher.name} נשמר. השיעור הוסר מהרשימה.`);
-      uncoveredQuery.refetch();
+      setNotice(`השיבוץ של ${teacher.firstName} ${teacher.lastName} נשמר.`);
+      // the substitute is busy in this hour now, so the server leaves her out of the list
       teachersQuery.refetch();
     } catch (e) {
       setAssignError(errorMessage(e));
@@ -78,9 +84,13 @@ export default function Screen() {
   }
 
   const columns: TableColumn<AvailableTeacher>[] = [
-    { key: 'name', header: 'שם', cell: (t) => t.name },
-    { key: 'subjects', header: 'מקצועות', cell: (t) => t.subjects },
-    { key: 'hours', header: 'שעות באותו יום', numeric: true, cell: (t) => t.hoursThatDay },
+    { key: 'name', header: 'שם', cell: (t) => `${t.firstName} ${t.lastName}` },
+    {
+      key: 'subjects',
+      header: 'מקצועות',
+      cell: (t) => t.subjectIds.map(subjectName).filter(Boolean).join(', '),
+    },
+    { key: 'hours', header: 'שעות באותו יום', numeric: true, cell: (t) => t.lessonsThatDay },
     // read-only users do not get the action column at all
     ...(canWrite(level)
       ? [
@@ -102,20 +112,59 @@ export default function Screen() {
       <PageHeader title="ממלא מקום ומורים זמינים" />
 
       <section aria-label="סינון" className="flex gap-4">
-        <Select label="יום" options={DAY_OPTIONS} value={day} onValueChange={setDay} />
-        <Select label="שעה" options={SLOT_OPTIONS} value={slot} onValueChange={setSlot} />
-        {canWrite(level) && lessonOptions.length > 0 && (
-          <Select
-            label="שיעור לשיבוץ"
-            options={lessonOptions}
-            value={selectedId}
-            onValueChange={setLessonId}
-          />
-        )}
+        <DatePicker
+          label="יום"
+          value={day}
+          onChange={(d) => {
+            if (d) setDay(d);
+            clearMessages();
+          }}
+        />
+        <Select
+          label="שעה"
+          options={SLOT_OPTIONS}
+          value={slot}
+          onValueChange={(v) => {
+            setSlot(v);
+            clearMessages();
+          }}
+        />
       </section>
 
       {notice && <Alert tone="success">{notice}</Alert>}
-      {assignError && <ErrorState message={assignError} />}
+      {assignError && <Alert tone="danger">{assignError}</Alert>}
+
+      <Card>
+        <section aria-label="השיעורים בשעה זו" className="flex flex-col gap-3">
+          <h2 className="text-h3">השיעורים בשעה זו</h2>
+          <p>בחרי את השיעור של המורה הנעדר.</p>
+          {lessonsQuery.isLoading && <LoadingSkeleton rows={2} />}
+          {lessonsQuery.isError && (
+            <ErrorState message={errorMessage(lessonsQuery.error)} onRetry={lessonsQuery.refetch} />
+          )}
+          {lessonsQuery.data && lessons.length === 0 && <EmptyState title="אין שיעורים בשעה זו" />}
+          {lessons.map((l) => (
+            <div key={l.id} className="flex items-center justify-between border-b border-line py-2">
+              <span>
+                {className(l.classId)} · {subjectName(l.subjectId)} · {teacherName(l.teacherId)}
+              </span>
+              {canWrite(level) && (
+                <Button
+                  variant={l.id === selectedId ? 'primary' : 'secondary'}
+                  size="S"
+                  aria-pressed={l.id === selectedId}
+                  onClick={() => {
+                    setLessonId(l.id);
+                    clearMessages();
+                  }}
+                >
+                  {l.id === selectedId ? 'נבחר' : 'בחירה'}
+                </Button>
+              )}
+            </div>
+          ))}
+        </section>
+      </Card>
 
       <Card>
         <section aria-label="מורים זמינים" className="flex flex-col gap-3">
@@ -135,36 +184,9 @@ export default function Screen() {
               caption="מורים זמינים"
               columns={columns}
               rows={teachers}
-              getRowId={(t) => t.id}
+              getRowId={(t) => t.teacherId}
             />
           )}
-        </section>
-      </Card>
-
-      <Card>
-        <section aria-label="שיעורים ללא מורה" className="flex flex-col gap-3">
-          <h2 className="text-h3">שיעורים ללא מורה</h2>
-          {uncoveredQuery.isLoading && <LoadingSkeleton rows={2} />}
-          {uncoveredQuery.isError && (
-            <ErrorState
-              message={errorMessage(uncoveredQuery.error)}
-              onRetry={uncoveredQuery.refetch}
-            />
-          )}
-          {uncoveredQuery.data && uncovered.length === 0 && (
-            <EmptyState title="אין שיעורים ללא מורה" />
-          )}
-          {uncovered.map((l) => (
-            <div key={l.id} className="flex items-center justify-between border-b border-line py-2">
-              <span>
-                שיעור {l.lessonNumber} · {l.subject}
-              </span>
-              <span className="flex items-center gap-3">
-                {l.className}
-                <Badge tone="danger">מורה נעדר</Badge>
-              </span>
-            </div>
-          ))}
         </section>
       </Card>
     </div>
