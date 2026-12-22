@@ -102,6 +102,34 @@ describe('G04 assessments', () => {
     expect(screen.getByRole('heading', { name: 'יצירה' })).toBeInTheDocument();
   });
 
+  it('keeps the class and subject when the edit opens before the class list arrives', async () => {
+    // the list of the teacher's classes (/me/teaching) answers only after the click
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.get('*/api/me/teaching', async () => {
+        await gate; // then the regular mock handler answers
+      }),
+    );
+    setup(TEACHER);
+    await userEvent.click(await rowOf('מבחן אמצע'));
+    expect(screen.getByRole('heading', { name: 'עריכה' })).toBeInTheDocument();
+    release();
+
+    const classBox = screen.getByRole('combobox', { name: /כיתה \/ קבוצה/ });
+    await waitFor(() => expect(classBox).toHaveTextContent('ז1'));
+    expect(screen.getByRole('combobox', { name: /מקצוע/ })).toHaveTextContent('אנגלית');
+    await userEvent.click(screen.getByRole('button', { name: 'שמירת שינויים' }));
+    expect(await screen.findByRole('heading', { name: 'יצירה' })).toBeInTheDocument();
+    expect(screen.queryByText('חובה לבחור כיתה')).not.toBeInTheDocument();
+  });
+
+  it('shows the class and subject of each assessment in the list', async () => {
+    setup(TEACHER);
+    const row = await rowOf('מבחן אמצע');
+    expect(await within(row).findByText('ז1 · אנגלית')).toBeInTheDocument();
+  });
+
   it('shows management all the assessments, without the form', async () => {
     setup(MANAGER);
     expect(await screen.findByText('מבחן בשברים')).toBeInTheDocument();

@@ -147,7 +147,10 @@ export default function Assessments() {
     setErrors(({ [key]: _, ...rest }) => rest);
   };
 
+  // A Select whose value is not in its options yet (the form opened before /me/teaching
+  // answered) sends '' by itself; that is not a choice, and would empty the class and subject.
   const chooseClass = (classId: string) => {
+    if (!classId) return;
     const keeps = cards.some((c) => c.classId === classId && c.subjectId === form.subjectId);
     setForm((f) => ({ ...f, classId, subjectId: keeps ? f.subjectId : '' }));
     setErrors(({ classId: _, ...rest }) => rest);
@@ -216,6 +219,16 @@ export default function Assessments() {
       header: 'שם',
       cell: (a) => <span className="text-body-strong">{a.title}</span>,
     },
+    // the names come from /me/teaching, so only a teacher has them (management: a later task)
+    ...(level === 'scoped'
+      ? [
+          {
+            key: 'class',
+            header: 'כיתה · מקצוע',
+            cell: (a: Assessment) => nameOf(cards, a.classId, a.subjectId),
+          },
+        ]
+      : []),
     {
       key: 'type',
       header: 'סוג',
@@ -359,7 +372,7 @@ export default function Assessments() {
                 placeholder="בחירה"
                 options={subjectOptions}
                 value={form.subjectId}
-                onValueChange={(v) => set('subjectId', v)}
+                onValueChange={(v) => v && set('subjectId', v)}
                 disabled={locked}
                 error={errors.subjectId}
               />
