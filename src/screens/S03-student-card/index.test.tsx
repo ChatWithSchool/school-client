@@ -122,6 +122,8 @@ describe('S03 student card', () => {
     expect(
       await screen.findByRole('heading', { name: nameOf('stu-17'), level: 1 }),
     ).toBeInTheDocument();
+    // the grades tab shows only after the permissions are loaded (a parent has G02)
+    expect(await screen.findByRole('tab', { name: 'ציונים' })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'הערות התנהגות' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'הוספת תגית' })).not.toBeInTheDocument();
     expect(requested.some((p) => p.endsWith('/notes'))).toBe(false);
@@ -161,5 +163,32 @@ describe('S03 student card', () => {
 
     renderCard(MANAGER, 'unknown');
     expect(await screen.findByText('העמוד לא נמצא')).toBeInTheDocument();
+  });
+
+  it('a parent sees the tags but cannot add or remove them', async () => {
+    student('stu-17').tags = ['מעקב'];
+    renderCard(PARENT, 'stu-17');
+
+    expect(await screen.findByRole('tab', { name: 'ציונים' })).toBeInTheDocument();
+    expect(screen.getByText('מעקב')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'הוספת תגית' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'הסרת מעקב' })).not.toBeInTheDocument();
+  });
+
+  it('a parent who lands on /students/s03/:id gets the card of their child', async () => {
+    renderCard(PARENT, ':id');
+
+    expect(
+      await screen.findByRole('heading', { name: nameOf('stu-17'), level: 1 }),
+    ).toBeInTheDocument();
+  });
+
+  it('a teacher sees the class name from student.className', async () => {
+    renderCard(HOMEROOM, 'stu-1');
+
+    expect(
+      await screen.findByRole('heading', { name: nameOf('stu-1'), level: 1 }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('ז1', { selector: 'span' })).toBeInTheDocument();
   });
 });

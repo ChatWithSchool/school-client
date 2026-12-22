@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   useAddStudentCardTagMutation,
@@ -11,7 +11,7 @@ import {
   type StudentCard,
   type StudentCardGrades,
 } from '../../api/studentCardApi';
-import { useListClassesQuery } from '../../api/subjectsAssignmentsApi';
+import { useGetMeQuery } from '../../api/authApi';
 import { Icon, type IconName } from '../../components/Icon';
 import {
   ErrorState,
@@ -27,6 +27,7 @@ import {
   Button,
   Card,
   EmptyState,
+  Select,
   MetricCard,
   Table,
   Tabs,
@@ -35,11 +36,12 @@ import {
   useToast,
   type TabItem,
 } from '../../components/ui';
+import { useAppSelector } from '../../app/hooks';
 import { canWrite, usePermission } from '../../features/auth/usePermission';
 import { pathFor } from '../../routes/screens';
 import { cx, text } from '../../styles/recipes';
 import BehaviorNotes from '../S06-behavior-notes';
-import { behaviorNotesPath } from './paths';
+import { behaviorNotesPath, studentCardPath } from './paths';
 
 /**
  * S03 - student card: header with tags, three summary cards and the tabs
@@ -64,12 +66,63 @@ function formatDate(day: string | null | undefined, short = false) {
 
 const fullName = (s: Pick<StudentCard, 'firstName' | 'lastName'>) => `${s.firstName} ${s.lastName}`;
 
+// The signed-in user (GET /auth/me): roles and, for a parent, the children.
+function useMe() {
+  const token = useAppSelector((st) => st.auth.token);
+  return useGetMeQuery(undefined, { skip: !token }).data;
+}
+
+/** Tags are a tool of the staff: a parent (scoped on S03) sees them but may not change them. */
+const STAFF_ROLES = ['management', 'secretary', 'homeroom', 'teacher'];
+const isStaff = (roles: string[] | undefined) => !!roles?.some((r) => STAFF_ROLES.includes(r));
+
+// No student in the URL: one child opens their card, several children get a choice.
+function ChooseStudent() {
+  const me = useMe();
+  const navigate = useNavigate();
+  const students = me?.user.students ?? [];
+  const only = students.length === 1 ? students[0].id : undefined;
+
+  useEffect(() => {
+    if (only) navigate(studentCardPath(only), { replace: true });
+  }, [only, navigate]);
+
+  if (!me || only) return <LoadingSkeleton rows={6} />;
+  if (!students.length)
+    return (
+      <EmptyState
+        title="לא נבחר תלמיד"
+        text={
+          isStaff(me.user.roles)
+            ? 'כרטיס תלמיד נפתח מרשימת התלמידים.'
+            : 'לא נמצאו תלמידים שמקושרים לחשבון שלך. אם זו טעות, פני למזכירות.'
+        }
+      />
+    );
+  return (
+    <Card className="max-w-md">
+      <h1 className={cx(text.h2, 'mb-4')}>כרטיס תלמיד</h1>
+      <Select
+        label="בחירת תלמיד"
+        placeholder="בחירה"
+        value=""
+        onValueChange={(v) => navigate(studentCardPath(v))}
+        options={students.map((s) => ({ value: s.id, label: `${s.firstName} ${s.lastName}` }))}
+      />
+    </Card>
+  );
+}
+
 // The route of the screen: reads :id and shows the card or the matching state.
 export default function Screen() {
   const { id = '' } = useParams();
-  const { data, isLoading, isError, error, refetch } = useGetStudentCardQuery(id, { skip: !id });
+  // The landing page of a parent is S03, so the route can arrive as '/students/s03/:id' itself
+  const hasId = Boolean(id) && !id.startsWith(':');
+  const { data, isLoading, isError, error, refetch } = useGetStudentCardQuery(id, {
+    skip: !hasId,
+  });
 
-  if (!id) return <NotFoundState />;
+  if (!hasId) return <ChooseStudent />;
   if (isLoading) return <LoadingSkeleton rows={6} />;
   if (isError) {
     const status = statusOf(error);
@@ -122,11 +175,11 @@ function StudentCardView({ student }: { student: StudentCard }) {
 function Header({ student }: { student: StudentCard }) {
   const navigate = useNavigate();
   const name = fullName(student);
-  const writable = canWrite(usePermission('S03'));
+  const me = useMe();
+  const writable = canWrite(usePermission('S03')) && isStaff(me?.user.roles);
   const canEdit = canWrite(usePermission('S02'));
   const canTransfer = canWrite(usePermission('S07'));
   const canNotes = Boolean(usePermission('S06'));
-  const className = useClassName(student.classId);
   // the other screens get the student in ?student=
   const goTo = (screenId: string) => navigate(`${pathFor(screenId)}?student=${student.id}`);
 
@@ -137,7 +190,7 @@ function Header({ student }: { student: StudentCard }) {
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <h1 className={text.h1}>{name}</h1>
           <div className="flex flex-wrap items-center gap-2">
-            {className && <Badge tone="info">{className}</Badge>}
+            {student.className && <Badge tone="info">{student.className}</Badge>}
             <Tags id={student.id} tags={student.tags ?? []} writable={writable} />
           </div>
         </div>
@@ -161,14 +214,6 @@ function Header({ student }: { student: StudentCard }) {
       </div>
     </Card>
   );
-}
-
-// The class name. Student has only classId, and only roles with S04 may read GET /classes,
-// so for the other roles the badge is not shown.
-function useClassName(classId: string | undefined) {
-  const canReadClasses = Boolean(usePermission('S04'));
-  const { data } = useListClassesQuery(undefined, { skip: !canReadClasses || !classId });
-  return data?.items.find((c) => c.id === classId)?.name;
 }
 
 // The tags of the student: remove with the x, add with a short form.
@@ -307,7 +352,6 @@ function DetailsTab({
   showAttendance: boolean;
 }) {
   const guardian = student.guardians?.[0];
-  const className = useClassName(student.classId);
   return (
     <div className="grid gap-6 lg:grid-cols-3">
       <Card className={showAttendance ? 'lg:col-span-2' : 'lg:col-span-3'}>
@@ -320,7 +364,7 @@ function DetailsTab({
             label="תאריך לידה"
             value={<span className="num">{formatDate(student.birthDate)}</span>}
           />
-          <Field label="כיתה" value={className ?? '—'} />
+          <Field label="כיתה" value={student.className ?? '—'} />
           <Field label="טלפון הורה" value={<span className="num">{guardian?.phone ?? '—'}</span>} />
           <Field label="כתובת" value={student.address || '—'} />
           <Field
@@ -581,8 +625,11 @@ function GradesTab({ id }: { id: string }) {
         <Card>
           <h2 className={cx(text.h3, 'mb-4')}>משוב מורים</h2>
           <ul className="divide-y divide-line">
-            {feedback.map((f) => (
-              <li key={`${f.subjectName}-${f.createdAt}`} className="py-3 text-body text-fg">
+            {feedback.map((f, i) => (
+              <li
+                key={`${f.subjectName}-${f.authorId}-${f.createdAt}-${i}`}
+                className="py-3 text-body text-fg"
+              >
                 <span className="text-body-strong">{f.subjectName}:</span> {f.text}
                 <span className="text-caption text-fg-secondary"> · {f.authorName}</span>
               </li>

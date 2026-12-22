@@ -29,6 +29,8 @@ export type StudentCard = {
   nationalId: string;
   birthDate?: string;
   classId?: string;
+  /** The name of the class, or null without a class. */
+  className?: string | null;
   guardians?: StudentCardGuardian[];
   address?: string;
   notes?: string;
