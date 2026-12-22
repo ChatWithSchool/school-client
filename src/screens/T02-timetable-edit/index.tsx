@@ -107,6 +107,9 @@ export default function TimetableEditScreen() {
   if (!allowed) return <ForbiddenState />;
 
   const queries = [lessonsQuery, classesQuery, subjectsQuery, teachersQuery, roomsQuery];
+  // the rooms are optional (a lesson may have no room): without the list (GET /rooms of I08) the
+  // screen still works, with a warning, and the lessons can be saved without a room
+  const required = [lessonsQuery, classesQuery, subjectsQuery, teachersQuery];
   const header = (
     <PageHeader
       title="עריכת מערכת שעות"
@@ -128,7 +131,7 @@ export default function TimetableEditScreen() {
       </div>
     );
 
-  const failed = queries.find((q) => q.isError);
+  const failed = required.find((q) => q.isError);
   if (failed)
     return (
       <div className="space-y-6">
@@ -158,7 +161,8 @@ export default function TimetableEditScreen() {
       const t = teachers.find((x) => x.id === id);
       return t ? `${t.firstName} ${t.lastName}` : '';
     },
-    room: (id: string | null) => (id ? (rooms.find((r) => r.id === id)?.name ?? '') : 'ללא חדר'),
+    room: (id: string | null) =>
+      id ? (rooms.find((r) => r.id === id)?.name ?? (roomsQuery.isError ? 'חדר' : '')) : 'ללא חדר',
   };
   const toneOf = (subjectId: string) =>
     TONES[
@@ -286,6 +290,12 @@ export default function TimetableEditScreen() {
   return (
     <div className="space-y-6">
       {header}
+
+      {roomsQuery.isError && (
+        <Alert tone="warning">
+          רשימת החדרים לא זמינה כרגע. אפשר לצפות במערכת ולשבץ שיעורים ללא חדר.
+        </Alert>
+      )}
 
       <div className="max-w-xs">
         <Select
