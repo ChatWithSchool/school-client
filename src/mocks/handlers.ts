@@ -22,6 +22,7 @@ import { shared } from './shared';
 import { sharedHandlers } from './shared/handlers';
 import { studentsImportHandlers } from './studentsImport';
 import { studentTransferHandlers } from './studentTransfer';
+import { studentNotesHandlers } from './studentNotes';
 import { subjectsAssignmentsHandlers } from './subjectsAssignments';
 import { teachingHandlers } from './teaching';
 import { usersHandlers } from './users';
@@ -29,6 +30,7 @@ import { rolesPrivacyHandlers } from './rolesPrivacy';
 import { reportHandlers } from './reports';
 import { gradingHandlers } from './grading';
 import { institutionHandlers } from './institutions';
+import { g05Handlers } from './g05Handlers';
 import { MOCK_TERMS } from './terms';
 
 /**
@@ -212,6 +214,7 @@ export const handlers = [
   }),
 
   ...inviteHandlers,
+  ...studentNotesHandlers,
   http.get('*/api/staff/available', ({ request }) => {
     const a = authz(request, 'T03', 'read');
     if (a.res) return a.res;
@@ -265,4 +268,5 @@ export const handlers = [
   ...gradingHandlers,
   ...studentsImportHandlers,
   ...studentTransferHandlers,
+  ...g05Handlers,
 ];

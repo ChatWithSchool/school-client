@@ -13,6 +13,8 @@ export type Student = {
   nationalId: string;
   birthDate?: string;
   classId?: string;
+  /** the class name, filled by the server in GET /students/{id} (S03); null with no class */
+  className?: string | null;
   tags?: string[];
   status?: 'active' | 'inactive';
 };
