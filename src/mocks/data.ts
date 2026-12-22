@@ -1,5 +1,6 @@
 import type { Announcement } from '../api/types';
 import { resetShared } from './shared';
+import { resetStaffProfiles } from './staffProfile';
 
 export const DEMO_PASSWORD = 'Demo1234!';
 
@@ -44,6 +45,7 @@ export const resetData = (): void => {
   announcements = seed();
   t03UncoveredLessons = seedUncovered();
   resetShared();
+  resetStaffProfiles();
 };
 export const addAnnouncement = (a: Announcement): void => {
   announcements = [a, ...announcements];

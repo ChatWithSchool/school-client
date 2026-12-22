@@ -24,6 +24,7 @@ import { studentsImportHandlers } from './studentsImport';
 import { studentTransferHandlers } from './studentTransfer';
 import { studentNotesHandlers } from './studentNotes';
 import { subjectsAssignmentsHandlers } from './subjectsAssignments';
+import { staffProfileHandlers } from './staffProfile';
 import { teachingHandlers } from './teaching';
 import { usersHandlers } from './users';
 import { rolesPrivacyHandlers } from './rolesPrivacy';
@@ -262,6 +263,7 @@ export const handlers = [
   ...sharedHandlers,
   ...subjectsAssignmentsHandlers,
   ...teachingHandlers,
+  ...staffProfileHandlers,
   ...assessmentHandlers,
   ...reportHandlers,
   ...gradeHandlers,
