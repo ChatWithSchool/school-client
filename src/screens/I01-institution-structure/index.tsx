@@ -22,9 +22,6 @@ import { getSchoolYearOptions } from './schoolYears';
 
 const steps = ['מבנה', 'אישור'];
 
-// האשף בונה את המבנה של המוסד הקיים (POST /institutions נדחה מגרסה 1), כמו ב-I03
-const INSTITUTION_ID = 'inst-1';
-
 // הערכים של Institution.type בחוזה (openapi.yaml)
 const institutionTypes = [
   { value: 'elementary', label: 'בית ספר יסודי' },
@@ -114,12 +111,15 @@ export default function Screen() {
   const canManage = canWrite(usePermission('I01'));
   // usePermission מחזיר undefined גם בזמן הטעינה וגם כשאין הרשאה. הבקשה ל-me משותפת (RTK Query) ואינה נשלחת פעמיים.
   const token = useAppSelector((state) => state.auth.token);
-  const { isLoading: loadingPermissions } = useGetMeQuery(undefined, { skip: !token });
+  const { data: me, isLoading: loadingPermissions } = useGetMeQuery(undefined, { skip: !token });
 
   const [createStructure] = useCreateInstitutionStructureMutation();
 
-  // המוסד כבר קיים: השם והסוג מגיעים מ-GET /institutions/{id}, כמו ב-I03
-  const institutionQuery = useGetInstitutionQuery(INSTITUTION_ID, { skip: !canManage });
+  // האשף בונה את המבנה של המוסד של המשתמשת המחוברת. השם והסוג מגיעים מ-GET /institutions/{id}
+  const institutionId = me?.user.institutionId ?? '';
+  const institutionQuery = useGetInstitutionQuery(institutionId, {
+    skip: !canManage || !institutionId,
+  });
   const institution = institutionQuery.data;
 
   // אין בחוזה endpoint ששם השנה מגיע ממנו, לכן מציגים את השנה הנוכחית
@@ -219,7 +219,7 @@ export default function Screen() {
       }));
 
     try {
-      await createStructure({ institutionId: INSTITUTION_ID, body: { gradeLevels } }).unwrap();
+      await createStructure({ institutionId, body: { gradeLevels } }).unwrap();
 
       setStatus('success');
     } catch {
