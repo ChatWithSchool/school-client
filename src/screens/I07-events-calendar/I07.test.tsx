@@ -134,12 +134,109 @@ describe('I07 events list', () => {
     expect(posted).toBe(false);
   });
 
-  it('hides the add button from a user with view-only access', async () => {
+  it('edits an event: the form opens with its details and sends all of them', async () => {
+    const user = userEvent.setup();
+    let events = [...EVENTS];
+    const requests: unknown[] = [];
+
+    server.use(
+      http.get('*/events', () => HttpResponse.json({ items: events })),
+      http.put('*/events/:id', async ({ params, request }) => {
+        const body = (await request.json()) as Omit<SchoolEvent, 'id'>;
+        requests.push({ id: params.id, body });
+        events = events.map((e) => (e.id === params.id ? { id: e.id, ...body } : e));
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+
+    renderWithProviders(<Screen />, { token: MANAGER });
+    await user.click(await screen.findByRole('button', { name: 'עריכת האירוע ערב הורים' }));
+
+    expect(await screen.findByRole('dialog', { name: 'עריכת אירוע' })).toBeInTheDocument();
+    const title = screen.getByRole('textbox', { name: /כותרת האירוע/ });
+    expect(title).toHaveValue('ערב הורים');
+    await user.clear(title);
+    await user.type(title, 'ערב הורים לחטיבה');
+    await user.click(screen.getByRole('button', { name: 'שמירת שינויים' }));
+
+    expect(await screen.findByText('ערב הורים לחטיבה')).toBeInTheDocument();
+    expect(requests).toEqual([
+      {
+        id: 'e2',
+        body: {
+          title: 'ערב הורים לחטיבה',
+          type: 'parents_day',
+          startDate: '2026-12-10',
+          endDate: '2026-12-10',
+          gradeLevels: ['ז', 'ח'],
+        },
+      },
+    ]);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('opens an empty form for a new event after an edit was cancelled', async () => {
+    const user = userEvent.setup();
+    useEvents(EVENTS);
+    renderWithProviders(<Screen />, { token: MANAGER });
+
+    await user.click(await screen.findByRole('button', { name: 'עריכת האירוע פסח' }));
+    await user.click(await screen.findByRole('button', { name: 'ביטול' }));
+    await user.click(screen.getByRole('button', { name: 'הוספת אירוע' }));
+
+    expect(await screen.findByRole('dialog', { name: 'הוספת אירוע' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /כותרת האירוע/ })).toHaveValue('');
+  });
+
+  it('deletes an event only after a confirmation', async () => {
+    const user = userEvent.setup();
+    let events = [...EVENTS];
+    const deleted: unknown[] = [];
+
+    server.use(
+      http.get('*/events', () => HttpResponse.json({ items: events })),
+      http.delete('*/events/:id', ({ params }) => {
+        deleted.push(params.id);
+        events = events.filter((e) => e.id !== params.id);
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+
+    renderWithProviders(<Screen />, { token: MANAGER });
+    await user.click(await screen.findByRole('button', { name: 'מחיקת האירוע פסח' }));
+    await user.click(await screen.findByRole('button', { name: 'ביטול' }));
+    expect(deleted).toEqual([]);
+
+    await user.click(screen.getByRole('button', { name: 'מחיקת האירוע פסח' }));
+    expect(await screen.findByText('למחוק את האירוע "פסח"?')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'מחיקה' }));
+
+    await waitFor(() => expect(screen.queryByText('פסח')).not.toBeInTheDocument());
+    expect(deleted).toEqual(['e1']);
+    expect(screen.getByText('ערב הורים')).toBeInTheDocument();
+  });
+
+  it('keeps the event and shows an error when the delete fails', async () => {
+    const user = userEvent.setup();
+    useEvents(EVENTS);
+    server.use(http.delete('*/events/:id', () => new HttpResponse(null, { status: 500 })));
+
+    renderWithProviders(<Screen />, { token: MANAGER });
+    await user.click(await screen.findByRole('button', { name: 'מחיקת האירוע פסח' }));
+    await user.click(await screen.findByRole('button', { name: 'מחיקה' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('אירעה שגיאה במחיקה');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('hides the write actions from a user with view-only access', async () => {
     useEvents(EVENTS);
     renderWithProviders(<Screen />, { token: TEACHER });
 
     expect(await screen.findByText('פסח')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'הוספת אירוע' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /עריכת האירוע/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /מחיקת האירוע/ })).not.toBeInTheDocument();
   });
 
   it('shows the forbidden state to a user without access', async () => {

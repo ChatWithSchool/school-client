@@ -1,7 +1,8 @@
 import { apiSlice } from './apiSlice';
 import type { List, SchoolEvent } from './types';
 
-export type CreateEventBody = Omit<SchoolEvent, 'id'>;
+/** EventInput בחוזה: אותו גוף ב-POST וב-PUT */
+export type EventBody = Omit<SchoolEvent, 'id'>;
 
 export const eventsApi = apiSlice.enhanceEndpoints({ addTagTypes: ['Events'] }).injectEndpoints({
   endpoints: (build) => ({
@@ -9,11 +10,24 @@ export const eventsApi = apiSlice.enhanceEndpoints({ addTagTypes: ['Events'] }).
       query: (params) => ({ url: '/events', params: params ?? undefined }),
       providesTags: ['Events'],
     }),
-    createEvent: build.mutation<{ id: string }, CreateEventBody>({
+    createEvent: build.mutation<{ id: string }, EventBody>({
       query: (body) => ({ url: '/events', method: 'POST', body }),
+      invalidatesTags: ['Events'],
+    }),
+    updateEvent: build.mutation<void, { id: string; body: EventBody }>({
+      query: ({ id, body }) => ({ url: `/events/${id}`, method: 'PUT', body }),
+      invalidatesTags: ['Events'],
+    }),
+    deleteEvent: build.mutation<void, string>({
+      query: (id) => ({ url: `/events/${id}`, method: 'DELETE' }),
       invalidatesTags: ['Events'],
     }),
   }),
 });
 
-export const { useListEventsQuery, useCreateEventMutation } = eventsApi;
+export const {
+  useListEventsQuery,
+  useCreateEventMutation,
+  useUpdateEventMutation,
+  useDeleteEventMutation,
+} = eventsApi;
