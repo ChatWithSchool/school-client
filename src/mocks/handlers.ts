@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import type { Announcement } from '../api/types';
 import { assessmentHandlers } from './assessments';
+import { classOverviewHandlers } from './classOverview';
 import { eventHandlers } from './events';
 import { studentFormHandlers } from './studentForm';
 import {
@@ -273,4 +274,5 @@ export const handlers = [
   ...studentsImportHandlers,
   ...studentTransferHandlers,
   ...g05Handlers,
+  ...classOverviewHandlers,
 ];

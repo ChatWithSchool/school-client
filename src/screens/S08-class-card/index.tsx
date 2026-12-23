@@ -1,117 +1,60 @@
-import { useState, useEffect, useCallback } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
+import { useGetMeQuery } from '../../api/authApi';
+import { useGetClassOverviewQuery, type ClassOverviewStudent } from '../../api/classOverviewApi';
+import { useAppSelector } from '../../app/hooks';
+import { ErrorState, ForbiddenState, LoadingSkeleton } from '../../components/StateViews';
 import {
-  PageHeader,
-  Button,
-  MetricCard,
-  Table,
   Avatar,
-  Tag,
+  Button,
   EmptyState,
+  MetricCard,
+  PageHeader,
+  Table,
+  Tag,
 } from '../../components/ui';
 import type { TableColumn } from '../../components/ui';
-import { LoadingSkeleton, ErrorState, ForbiddenState } from '../../components/StateViews';
+import { usePermission } from '../../features/auth/usePermission';
+import { pathFor } from '../../routes/screens';
 
-interface ClassStudent {
-  id: string;
-  name: string;
-  attendanceRate: string;
-  gradeAverage: number;
-  tags: string[];
-  hasAlert?: boolean;
-}
-
-interface ClassOverview {
-  id: string;
-  name: string;
-  homeroomTeacher: string;
-  studentCount: number;
-  monthlyAttendance: string;
-  classAverage: string;
-  alertsCount: number;
-  students: ClassStudent[];
-}
-
-const MOCK_CLASSES: Record<string, ClassOverview> = {
-  'h1': {
-    id: 'h1',
-    name: 'כיתה ח1',
-    homeroomTeacher: 'אבי דוד',
-    studentCount: 4,
-    monthlyAttendance: '92%',
-    classAverage: '87.5',
-    alertsCount: 1,
-    students: [
-      { id: '1', name: 'נועם ביטון', attendanceRate: '98%', gradeAverage: 92, tags: ['מצטיין'] },
-      { id: '2', name: 'יובל קליין', attendanceRate: '94%', gradeAverage: 88, tags: [] },
-      { id: '3', name: 'עדי פרץ', attendanceRate: '76%', gradeAverage: 79, tags: ['מעקב'], hasAlert: true },
-      { id: '4', name: 'ליאור דוד', attendanceRate: '99%', gradeAverage: 91, tags: ['חדש'] },
-    ],
-  },
-  'z1': {
-    id: 'z1',
-    name: 'כיתה ז1',
-    homeroomTeacher: 'דנה כהן',
-    studentCount: 2,
-    monthlyAttendance: '95%',
-    classAverage: '89.0',
-    alertsCount: 0,
-    students: [
-      { id: '5', name: 'תום לוי', attendanceRate: '94%', gradeAverage: 86, tags: ['תמיכה'] },
-      { id: '6', name: 'שירה גל', attendanceRate: '96%', gradeAverage: 92, tags: [] },
-    ],
-  },
-};
-
-async function fetchClassOverview(classId: string): Promise<ClassOverview> {
-  await new Promise((resolve) => setTimeout(resolve, 450));
-  return MOCK_CLASSES[classId] ?? MOCK_CLASSES['h1'];
-}
+const percent = (value: number | null) => (value === null ? '—' : `${value}%`);
+const score = (value: number | null) => (value === null ? '—' : String(value));
 
 export default function ClassCardPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const { id: classId = '' } = useParams();
   const navigate = useNavigate();
 
-  const classId = searchParams.get('classId') ?? 'h1';
+  const level = usePermission('S08');
+  const token = useAppSelector((s) => s.auth.token);
+  // level is undefined both while loading and without permission
+  const { isLoading: loadingPermissions } = useGetMeQuery(undefined, { skip: !token });
 
-  const [overview, setOverview] = useState<ClassOverview | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [forbidden] = useState(false);
+  const {
+    data: overview,
+    isLoading,
+    error,
+    refetch,
+  } = useGetClassOverviewQuery(classId, { skip: !level || !classId });
 
-  const loadOverview = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const data = await fetchClassOverview(classId);
-      setOverview(data);
-    } catch {
-      setError('אירעה שגיאה בטעינת נתוני הכיתה');
-    } finally {
-      setIsLoading(false);
-    }
-  }, [classId]);
+  if (loadingPermissions || isLoading) return <LoadingSkeleton rows={5} />;
+  if (!level || (error && 'status' in error && error.status === 403)) return <ForbiddenState />;
+  if (error)
+    return <ErrorState message="אירעה שגיאה בטעינת נתוני הכיתה" onRetry={() => void refetch()} />;
+  if (!overview) return <EmptyState variant="first-use" title="אין נתונים להצגה עבור כיתה זו" />;
 
-  useEffect(() => {
-    loadOverview();
-  }, [loadOverview]);
-
-  const handleSelectClass = (nextId: string) => {
-    setSearchParams({ classId: nextId }, { replace: true });
-  };
-
-  const columns: TableColumn<ClassStudent>[] = [
+  const columns: TableColumn<ClassOverviewStudent>[] = [
     {
       key: 'name',
       header: 'שם',
       cell: (student) => (
         <button
           type="button"
-          className="inline-flex items-center gap-2 font-medium text-fg-primary hover:underline cursor-pointer"
-          onClick={() => navigate(`/students?studentId=${student.id}`)}
+          className="inline-flex cursor-pointer items-center gap-2 font-medium text-fg hover:underline"
+          onClick={() => navigate(pathFor('S03').replace(':id', student.studentId))}
         >
-          <Avatar name={student.name} size="S" />
-          <span>{student.name}</span>
+          <Avatar name={`${student.firstName} ${student.lastName}`} size="S" />
+          <span>
+            {student.firstName} {student.lastName}
+          </span>
         </button>
       ),
     },
@@ -120,7 +63,7 @@ export default function ClassCardPage() {
       header: 'נוכחות',
       cell: (student) => (
         <span className="tabular-nums" dir="ltr">
-          {student.attendanceRate}
+          {percent(student.attendancePercent)}
         </span>
       ),
     },
@@ -129,7 +72,7 @@ export default function ClassCardPage() {
       header: 'ממוצע',
       cell: (student) => (
         <span className="tabular-nums" dir="ltr">
-          {student.gradeAverage}
+          {score(student.average)}
         </span>
       ),
     },
@@ -137,7 +80,7 @@ export default function ClassCardPage() {
       key: 'tags',
       header: 'תגיות',
       cell: (student) => (
-        <div className="inline-flex flex-wrap gap-1 justify-center">
+        <div className="inline-flex flex-wrap justify-center gap-1">
           {student.tags.map((tag) => (
             <Tag key={tag} label={tag} />
           ))}
@@ -146,82 +89,46 @@ export default function ClassCardPage() {
     },
   ];
 
+  const teacher = overview.homeroomTeacherName;
+  const subtitle = `${teacher ? `מחנך/ת: ${teacher} · ` : ''}${overview.studentCount} תלמידים`;
+  const goTo = (screenId: string) => navigate(`${pathFor(screenId)}?classId=${overview.classId}`);
+
   return (
-    <div className="flex flex-col gap-6 p-6" dir="rtl">
-      {isLoading ? (
-        <LoadingSkeleton rows={5} />
-      ) : forbidden ? (
-        <ForbiddenState />
-      ) : error ? (
-        <ErrorState message={error} onRetry={loadOverview} />
-      ) : !overview ? (
-        <EmptyState variant="first-use" title="אין נתונים להצגה עבור כיתה זו" />
-      ) : (
-        <>
-          <PageHeader
-            title={overview.name}
-            subtitle={`מחנך/ת: ${overview.homeroomTeacher} · ${overview.studentCount} תלמידים`}
-            actions={
-              <div className="flex flex-wrap gap-2" aria-label="פעולות כיתה">
-                <Button
-                  variant="secondary"
-                  size="S"
-                  onClick={() => handleSelectClass(overview.id === 'h1' ? 'z1' : 'h1')}
-                >
-                  החלף כיתה ({overview.id === 'h1' ? 'ז1' : 'ח1'})
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="S"
-                  onClick={() => navigate(`/attendance?classId=${overview.id}`)}
-                >
-                  סימון נוכחות
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="S"
-                  onClick={() => navigate(`/grades?classId=${overview.id}`)}
-                >
-                  הזנת ציונים
-                </Button>
-                <Button
-                  variant="primary"
-                  size="S"
-                  onClick={() => navigate(`/timetable?classId=${overview.id}`)}
-                >
-                  מערכת שעות הכיתה
-                </Button>
-              </div>
-            }
-          />
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <MetricCard
-              label="נוכחות החודש"
-              value={overview.monthlyAttendance}
-            />
-            <MetricCard
-              label="ממוצע ציונים"
-              value={overview.classAverage}
-            />
-            <MetricCard
-              label="תלמידים עם התראה"
-              value={String(overview.alertsCount)}
-            />
+    <div className="flex flex-col gap-6 p-6">
+      <PageHeader
+        title={`כיתה ${overview.name}`}
+        subtitle={subtitle}
+        actions={
+          <div className="flex flex-wrap gap-2" aria-label="פעולות כיתה">
+            <Button variant="secondary" size="S" onClick={() => goTo('N01')}>
+              סימון נוכחות
+            </Button>
+            <Button variant="secondary" size="S" onClick={() => goTo('G01')}>
+              הזנת ציונים
+            </Button>
+            <Button variant="primary" size="S" onClick={() => goTo('T01')}>
+              מערכת שעות הכיתה
+            </Button>
           </div>
+        }
+      />
 
-          <section className="flex flex-col gap-3">
-            <h2 className="text-h2 font-semibold text-fg-primary">תלמידי הכיתה</h2>
-            <Table
-              caption={`תלמידי ${overview.name}`}
-              columns={columns}
-              rows={overview.students}
-              getRowId={(student) => student.id}
-              empty={<EmptyState variant="first-use" title="אין תלמידים רשומים בכיתה זו" />}
-            />
-          </section>
-        </>
-      )}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <MetricCard label="נוכחות החודש" value={percent(overview.attendanceMonthPercent)} />
+        <MetricCard label="ממוצע ציונים" value={score(overview.gradeAverage)} />
+        <MetricCard label="תלמידים עם התראה" value={String(overview.studentsWithAlert)} />
+      </div>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-h2 font-semibold text-fg">תלמידי הכיתה</h2>
+        <Table
+          caption={`תלמידי כיתה ${overview.name}`}
+          columns={columns}
+          rows={overview.students}
+          getRowId={(student) => student.studentId}
+          empty={<EmptyState variant="first-use" title="אין תלמידים רשומים בכיתה זו" />}
+        />
+      </section>
     </div>
   );
 }
