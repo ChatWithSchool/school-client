@@ -307,6 +307,44 @@ describe('I01 institution structure wizard', () => {
     ]);
   });
 
+  it('loads and saves the institution of the signed-in user, and not a fixed id', async () => {
+    const user = userEvent.setup();
+    const institutionId = '64b000000000000000000002';
+    const urls: string[] = [];
+    server.use(
+      http.get('*/auth/me', () =>
+        HttpResponse.json({
+          user: {
+            id: 'u1',
+            firstName: 'יובל',
+            lastName: 'מזרחי',
+            email: 'yuval.mizrahi@school.example',
+            institutionId,
+            roles: ['management'],
+            students: [],
+          },
+          permissions: { I01: 'full' },
+          landing: 'X03',
+        }),
+      ),
+      http.get('*/institutions/:id', ({ params }) => {
+        urls.push(`GET ${String(params.id)}`);
+        return undefined;
+      }),
+      http.post('*/institutions/:id/structure', ({ params }) => {
+        urls.push(`POST ${String(params.id)}`);
+        return undefined;
+      }),
+    );
+
+    await renderScreen();
+    await goToConfirm(user);
+    await user.click(screen.getByRole('button', { name: 'אישור' }));
+
+    expect(await screen.findByText('מבנה המוסד נשמר בהצלחה.')).toBeInTheDocument();
+    expect(urls).toEqual([`GET ${institutionId}`, `POST ${institutionId}`]);
+  });
+
   it('sends order as the grade number, whatever the institution type (middle school: ז=7)', async () => {
     const user = userEvent.setup();
     const bodies: unknown[] = [];
