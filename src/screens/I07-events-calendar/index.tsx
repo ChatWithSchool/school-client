@@ -1,6 +1,11 @@
 import { useState } from 'react';
 import { useGetMeQuery } from '../../api/authApi';
-import { useCreateEventMutation, useListEventsQuery } from '../../api/eventsApi';
+import {
+  useCreateEventMutation,
+  useDeleteEventMutation,
+  useListEventsQuery,
+  useUpdateEventMutation,
+} from '../../api/eventsApi';
 import type { SchoolEvent } from '../../api/types';
 import { useAppSelector } from '../../app/hooks';
 import { ErrorState, ForbiddenState, LoadingSkeleton } from '../../components/StateViews';
@@ -11,12 +16,14 @@ import {
   Card,
   DatePicker,
   EmptyState,
+  IconButton,
   Modal,
   PageHeader,
   Select,
   Table,
   TextField,
   type BadgeTone,
+  type TableColumn,
 } from '../../components/ui';
 import { canWrite, usePermission } from '../../features/auth/usePermission';
 
@@ -62,7 +69,7 @@ const emptyForm = (): FormState => {
   return { title: '', type: 'event', start: today, end: today, gradeLevels: [] };
 };
 
-const columns = [
+const columns: TableColumn<SchoolEvent>[] = [
   { key: 'title', header: 'כותרת', cell: (event: SchoolEvent) => event.title },
   {
     key: 'type',
@@ -95,8 +102,14 @@ export default function Screen() {
 
   const { data, isError } = useListEventsQuery();
   const [createEvent] = useCreateEventMutation();
+  const [updateEvent] = useUpdateEventMutation();
+  const [deleteEvent] = useDeleteEventMutation();
 
   const [isFormOpen, setIsFormOpen] = useState(false);
+  // null = הטופס פתוח להוספה, ולא לעריכה של אירוע קיים
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [eventToDelete, setEventToDelete] = useState<SchoolEvent | null>(null);
+  const [deleteError, setDeleteError] = useState('');
   const [form, setForm] = useState<FormState>(emptyForm);
   const [titleError, setTitleError] = useState('');
   const [formError, setFormError] = useState('');
@@ -112,8 +125,19 @@ export default function Screen() {
   const updateForm = (patch: Partial<FormState>) =>
     setForm((current) => ({ ...current, ...patch }));
 
-  const openForm = () => {
-    setForm(emptyForm());
+  const openForm = (event?: SchoolEvent) => {
+    setEditingId(event?.id ?? null);
+    setForm(
+      event
+        ? {
+            title: event.title,
+            type: event.type,
+            start: event.startDate,
+            end: event.endDate,
+            gradeLevels: event.gradeLevels,
+          }
+        : emptyForm(),
+    );
     setTitleError('');
     setFormError('');
     setIsFormOpen(true);
@@ -139,14 +163,20 @@ export default function Screen() {
       return false;
     }
 
+    const body = {
+      title,
+      type: form.type,
+      startDate: form.start,
+      endDate: form.end,
+      gradeLevels: form.gradeLevels,
+    };
+
     try {
-      await createEvent({
-        title,
-        type: form.type,
-        startDate: form.start,
-        endDate: form.end,
-        gradeLevels: form.gradeLevels,
-      }).unwrap();
+      if (editingId) {
+        await updateEvent({ id: editingId, body }).unwrap();
+      } else {
+        await createEvent(body).unwrap();
+      }
       return true;
     } catch {
       setFormError('אירעה שגיאה בשמירה. נסו שוב.');
@@ -154,12 +184,56 @@ export default function Screen() {
     }
   };
 
+  const askDelete = (event: SchoolEvent) => {
+    setDeleteError('');
+    setEventToDelete(event);
+  };
+
+  const confirmDelete = async () => {
+    if (!eventToDelete) return true;
+    setDeleteError('');
+
+    try {
+      await deleteEvent(eventToDelete.id).unwrap();
+      return true;
+    } catch {
+      setDeleteError('אירעה שגיאה במחיקה. נסו שוב.');
+      return false;
+    }
+  };
+
+  const tableColumns: TableColumn<SchoolEvent>[] = canManage
+    ? [
+        ...columns,
+        {
+          key: 'actions',
+          header: 'פעולות',
+          cell: (event) => (
+            <div className="flex gap-1">
+              <IconButton
+                icon="pencil"
+                size="S"
+                label={`עריכת האירוע ${event.title}`}
+                onClick={() => openForm(event)}
+              />
+              <IconButton
+                icon="trash-2"
+                size="S"
+                label={`מחיקת האירוע ${event.title}`}
+                onClick={() => askDelete(event)}
+              />
+            </div>
+          ),
+        },
+      ]
+    : columns;
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="יומן אירועים בית ספרי"
         subtitle="חגים, אירועים, ימי הורים וחופשות"
-        actions={canManage ? <Button onClick={openForm}>הוספת אירוע</Button> : undefined}
+        actions={canManage ? <Button onClick={() => openForm()}>הוספת אירוע</Button> : undefined}
       />
 
       {isError ? (
@@ -169,7 +243,7 @@ export default function Screen() {
           caption="רשימת אירועי בית הספר"
           rows={data?.items}
           getRowId={(event) => event.id}
-          columns={columns}
+          columns={tableColumns}
           empty={<EmptyState variant="first-use" title="אין אירועים ביומן" />}
         />
       )}
@@ -188,11 +262,11 @@ export default function Screen() {
       <Modal
         open={isFormOpen}
         onOpenChange={setIsFormOpen}
-        title="הוספת אירוע"
+        title={editingId ? 'עריכת אירוע' : 'הוספת אירוע'}
         description="הגדירו את סוג האירוע, התאריכים וההיקף שלו."
         size="M"
         footer="double"
-        confirmLabel="הוסף אירוע"
+        confirmLabel={editingId ? 'שמירת שינויים' : 'הוסף אירוע'}
         onConfirm={saveEvent}
       >
         <div className="space-y-4">
@@ -244,6 +318,21 @@ export default function Screen() {
 
           {formError ? <Alert tone="danger">{formError}</Alert> : null}
         </div>
+      </Modal>
+
+      <Modal
+        open={eventToDelete !== null}
+        onOpenChange={(open) => {
+          if (!open) setEventToDelete(null);
+        }}
+        title="מחיקת אירוע"
+        description={eventToDelete ? `למחוק את האירוע "${eventToDelete.title}"?` : undefined}
+        footer="double"
+        confirmLabel="מחיקה"
+        confirmVariant="danger"
+        onConfirm={confirmDelete}
+      >
+        {deleteError ? <Alert tone="danger">{deleteError}</Alert> : null}
       </Modal>
     </div>
   );
