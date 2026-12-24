@@ -33,6 +33,7 @@ import { reportHandlers } from './reports';
 import { gradingHandlers } from './grading';
 import { institutionHandlers } from './institutions';
 import { g05Handlers } from './g05Handlers';
+import { g02Handlers } from './g02Handlers';
 import { MOCK_TERMS } from './terms';
 
 /**
@@ -217,6 +218,7 @@ export const handlers = [
 
   ...inviteHandlers,
   ...studentNotesHandlers,
+  ...g02Handlers,
   ...studentCardHandlers,
   http.get('*/api/staff/available', ({ request }) => {
     const a = authz(request, 'T03', 'read');
