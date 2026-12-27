@@ -15,6 +15,7 @@ import {
 import { authz, err, userOf } from './http';
 import { inviteHandlers } from './invites';
 import { lessonHandlers } from './lessons';
+import { myDayHandlers } from './myDay';
 import { landingFor, permissionsFor } from './permissions';
 import { gradeHandlers } from './grades';
 import { joinInviteHandlers } from './joinInvite';
@@ -262,6 +263,7 @@ export const handlers = [
   ...institutionHandlers,
   ...rolesPrivacyHandlers,
   ...lessonHandlers,
+  ...myDayHandlers,
   ...sharedHandlers,
   ...subjectsAssignmentsHandlers,
   ...teachingHandlers,
