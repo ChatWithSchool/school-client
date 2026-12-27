@@ -145,8 +145,8 @@ export default function StudentGradebook() {
             <div key={s.subjectId} className="space-y-2">
               <h3 className={text.h3}>{s.subjectName}</h3>
               <ul className="space-y-2">
-                {s.feedback.map((f) => (
-                  <li key={`${f.authorId}-${f.createdAt}`}>
+                {s.feedback.map((f, i) => (
+                  <li key={`${f.createdAt}-${f.authorId}-${i}`}>
                     <p>{f.text}</p>
                     <p className={text.muted}>
                       {f.authorName} · {new Date(f.createdAt).toLocaleDateString('he-IL')}

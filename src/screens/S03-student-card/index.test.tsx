@@ -91,14 +91,18 @@ describe('S03 student card', () => {
   });
 
   it('an empty tab explains and offers the matching add button', async () => {
-    const user = userEvent.setup();
-    // a teacher may mark attendance (N01) and enter grades (G01), so both buttons show
-    renderCard(HOMEROOM, 'stu-29', '?tab=attendance');
+    // Two users: the attendance tab needs N02, which only the homeroom role has, and the grades
+    // of a student (G02) are given only to a teacher of the student's class. No mock user is
+    // both for one class, so each tab is checked with its own user.
 
+    // attendance: a homeroom teacher may mark attendance (N01); stu-29 (ח2) has no attendance
+    const { unmount } = renderCard(HOMEROOM, 'stu-29', '?tab=attendance');
     expect(await screen.findByText('עוד לא נרשמה נוכחות לתלמיד')).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'רישום נוכחות' })).toBeInTheDocument();
+    unmount();
 
-    await user.click(screen.getByRole('tab', { name: 'ציונים' }));
+    // grades: mor.dahan teaches English in ז2 and may enter grades (G01); ז2 has no assessments
+    renderCard('mock.mor.dahan@school.example', 'stu-9', '?tab=grades');
     expect(await screen.findByText('עוד אין ציונים לתלמיד')).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'הזנת ציונים' })).toBeInTheDocument();
   });

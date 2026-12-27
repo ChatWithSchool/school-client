@@ -4,7 +4,11 @@ import { authz, err } from './http';
 import { permissionsFor } from './permissions';
 import { STAFF, SUBJECTS, shared, type MockStudent } from './shared';
 
-/** G02 · גיליון ציונים של תלמיד: GET /students/:id/grades, מחושב מהנתונים המשותפים */
+/**
+ * G02 · גיליון ציונים של תלמיד: GET /students/:id/grades, מחושב מהנתונים המשותפים.
+ * זה ה-handler היחיד לנתיב. גם לשונית הציונים של S03 קוראת ממנו, ולכן התשובה חייבת להישאר
+ * בדיוק לפי StudentGrades בחוזה.
+ */
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -34,8 +38,6 @@ function authorNameOf(id: string) {
 }
 
 export const g02Handlers = [
-  // דורס את GET /students/:id/grades של S03 ב-studentCard.ts: רשום לפניו ב-handlers.ts,
-  // ולכן עונה גם ללשונית הציונים של S03. התשובה חייבת להישאר בדיוק לפי StudentGrades בחוזה.
   http.get('*/api/students/:id/grades', ({ params, request }) => {
     const a = authz(request, 'G02', 'read');
     if (a.res) return a.res;
@@ -49,13 +51,13 @@ export const g02Handlers = [
     const term = new URL(request.url).searchParams.get('term');
     const assessments = shared.assessments.filter((x) => !term || x.termId === term);
 
-    // קיבוץ הציונים של התלמיד לפי מקצוע
+    // קיבוץ הציונים של התלמיד לפי מקצוע. ציון שעוד לא הוזן (null) מדלגים עליו, כמו בשרת
     const bySubject = new Map<string, SubjectGrades>();
     for (const asm of assessments) {
       const grade = shared.grades.find(
         (g) => g.assessmentId === asm.id && g.studentId === student.id,
       );
-      if (!grade) continue;
+      if (!grade || grade.score === null) continue;
       const subject = bySubject.get(asm.subjectId) ?? {
         subjectId: asm.subjectId,
         subjectName: subjectNameOf(asm.subjectId),
@@ -83,7 +85,7 @@ export const g02Handlers = [
       bySubject.set(asm.subjectId, subject);
     }
 
-    // מהחדש לישן (בלי תאריך בסוף). ממוצע ומגמה: ציון ריק (null) לא נספר, ולא מוחלף ב-0
+    // מהחדש לישן (בלי תאריך בסוף). ממוצע ומגמה רק מציונים שהוזנו
     const subjects = [...bySubject.values()].map((s) => {
       const grades = [...s.grades].sort((x, y) => (y.date ?? '').localeCompare(x.date ?? ''));
       const scores = grades.filter((g) => g.score !== null).map((g) => g.score as number);
