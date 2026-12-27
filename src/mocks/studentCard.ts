@@ -1,18 +1,15 @@
 import { http, HttpResponse } from 'msw';
-import type {
-  StudentCardAttendance,
-  StudentCardGrades,
-  StudentCardSummary,
-} from '../api/studentCardApi';
+import type { StudentCardAttendance, StudentCardSummary } from '../api/studentCardApi';
 import { authz, err } from './http';
-import { STAFF, SUBJECTS, shared } from './shared';
+import { shared } from './shared';
 import { listStudentNotesFor } from './studentNotes';
 
 // Mock handlers of the student card (S03), in the shapes of openapi.yaml.
 // GET /students/{id} and GET /students/{id}/tags are in ./shared/handlers.ts (do not add them here).
-// The attendance and grades of a student belong to N02 and G02 in the contract; until those
-// screens add their own mocks, the tabs of S03 read them from here, with the same permission
-// check as the server (N02 and G02).
+// GET /students/{id}/grades (G02 in the contract) is only in ./g02Handlers.ts; the grades tab of
+// S03 reads it from there. The attendance of a student belongs to N02 in the contract; until N02
+// adds its own mock, the attendance tab of S03 reads it from here, with the same permission check
+// as the server (N02).
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -60,51 +57,6 @@ function summaryOf(studentId: string, tags: string[]): StudentCardSummary {
   };
 }
 
-// StudentGrades: the scores of the student grouped by subject, newest first.
-function gradesOf(studentId: string, studentName: string): StudentCardGrades {
-  const bySubject = new Map<string, StudentCardGrades['subjects'][number]>();
-  for (const g of shared.grades.filter((x) => x.studentId === studentId)) {
-    const a = shared.assessments.find((x) => x.id === g.assessmentId);
-    if (!a) continue;
-    const row = bySubject.get(a.subjectId) ?? {
-      subjectId: a.subjectId,
-      subjectName: SUBJECTS.find((s) => s.id === a.subjectId)?.name ?? a.subjectId,
-      average: null,
-      trend: null,
-      grades: [],
-      feedback: [],
-    };
-    row.grades.push({ assessmentId: a.id, title: a.title, date: a.date, score: g.score });
-    for (const f of shared.gradeFeedback.filter((x) => x.gradeId === g.id)) {
-      const author = STAFF.find((s) => s.id === f.authorId);
-      row.feedback.push({
-        text: f.text,
-        authorId: f.authorId,
-        authorName: author ? `${author.firstName} ${author.lastName}` : '',
-        createdAt: f.createdAt,
-      });
-    }
-    bySubject.set(a.subjectId, row);
-  }
-  const subjects = [...bySubject.values()].map((s) => {
-    const grades = [...s.grades].sort((x, y) => (y.date ?? '').localeCompare(x.date ?? ''));
-    const scores = grades.filter((x) => x.score !== null).map((x) => x.score as number);
-    const average = scores.length
-      ? round1(scores.reduce((a, b) => a + b, 0) / scores.length)
-      : null;
-    const trend: 'up' | 'down' | 'flat' | null =
-      scores.length < 2
-        ? null
-        : scores[0] > scores[1]
-          ? 'up'
-          : scores[0] < scores[1]
-            ? 'down'
-            : 'flat';
-    return { ...s, grades, average, trend };
-  });
-  return { studentId, studentName, termId: null, subjects };
-}
-
 export const studentCardHandlers = [
   // GET /students/{id}/summary (S03)
   http.get('*/api/students/:id/summary', ({ params, request }) => {
@@ -148,15 +100,6 @@ export const studentCardHandlers = [
       })),
     };
     return HttpResponse.json(body);
-  }),
-
-  // GET /students/{id}/grades (G02 in the contract)
-  http.get('*/api/students/:id/grades', ({ params, request }) => {
-    const a = authz(request, 'G02', 'read');
-    if (a.res) return a.res;
-    const student = studentOf(params.id);
-    if (!student) return notFound();
-    return HttpResponse.json(gradesOf(student.id, `${student.firstName} ${student.lastName}`));
   }),
 
   // POST /students/{id}/tags (S03): a tag the student already has is not added again
