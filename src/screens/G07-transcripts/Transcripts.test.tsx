@@ -102,6 +102,74 @@ describe('G07 transcripts', () => {
     },
   );
 
+  describe('students without a report card', () => {
+    const NOT_ISSUED = 'לא הופקה תעודה לתלמיד במחצית זו';
+    const serveOnly = (issued: string[], status = 404) =>
+      server.use(
+        http.get('*/api/reports/transcript/:studentId', ({ params, request }) => {
+          const studentId = String(params.studentId);
+          if (!issued.includes(studentId))
+            return HttpResponse.json(
+              { error: { code: status === 404 ? 'NOT_FOUND' : 'INTERNAL', message: NOT_ISSUED } },
+              { status },
+            );
+          return HttpResponse.json({
+            id: `tr-${studentId}`,
+            studentId,
+            classId: 'cls-h1',
+            termId: new URL(request.url).searchParams.get('term'),
+            version: 1,
+            subjects: [{ subjectId: 'sub-math', finalScore: 90 }],
+            homeroomNote: null,
+            generatedBy: 'user-1',
+            createdAt: '2026-11-01T00:00:00.000Z',
+          });
+        }),
+      );
+
+    it('shows and prints only the generated report cards of a class', async () => {
+      serveOnly(['stu-17', 'stu-18']);
+      renderWithProviders(<G07Transcripts />, { token: MANAGEMENT });
+      await choose('כיתה', CLASS_NAME);
+
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'הדפס תעודות לכיתה' })).toBeEnabled(),
+      );
+      expect(screen.getAllByText('תעודת הישגים')).toHaveLength(2);
+      expect(screen.queryByText(NOT_ISSUED)).not.toBeInTheDocument();
+    });
+
+    it('shows one message when the class has no report cards', async () => {
+      serveOnly([]);
+      renderWithProviders(<G07Transcripts />, { token: MANAGEMENT });
+      await choose('כיתה', CLASS_NAME);
+
+      expect(
+        await screen.findByText('לא הופקו עדיין תעודות לכיתה זו במחצית זו.'),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(NOT_ISSUED)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'הדפס תעודות לכיתה' })).not.toBeInTheDocument();
+    });
+
+    it('explains it when that student is selected', async () => {
+      serveOnly(['stu-17']);
+      renderWithProviders(<G07Transcripts />, { token: MANAGEMENT });
+      await chooseClassAndStudent('stu-18');
+
+      expect(await screen.findByText(NOT_ISSUED)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'הדפס תעודה' })).toBeDisabled();
+    });
+
+    it('still shows other errors in the class view and blocks printing', async () => {
+      serveOnly(['stu-17'], 500);
+      renderWithProviders(<G07Transcripts />, { token: MANAGEMENT });
+      await choose('כיתה', CLASS_NAME);
+
+      expect((await screen.findAllByText(NOT_ISSUED)).length).toBeGreaterThan(0);
+      expect(screen.getByRole('button', { name: 'הדפס תעודות לכיתה' })).toBeDisabled();
+    });
+  });
+
   it('keeps printing disabled and shows the missing-grades warning', async () => {
     renderWithProviders(<G07Transcripts />, { token: MANAGEMENT });
     await chooseClassAndStudent('stu-20');

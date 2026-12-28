@@ -98,10 +98,18 @@ function TranscriptPreview({
   );
 }
 
+/** 404: no report card was generated for the student in this term. */
+function isNotIssuedError(error: unknown) {
+  return (error as { status?: unknown } | undefined)?.status === 404;
+}
+
+const resultKey = (studentId: string, termId: string) => `${studentId}:${termId}`;
+
 function SingleTranscript({
   studentId,
   termId,
   onLoaded,
+  onNotIssued,
   studentName,
   className,
   termName,
@@ -110,6 +118,8 @@ function SingleTranscript({
   studentId: string;
   termId: string;
   onLoaded: (data: Transcript) => void;
+  /** Class view: a student without a report card is reported here and shows nothing. */
+  onNotIssued?: (studentId: string, termId: string) => void;
   studentName: string;
   className: string;
   termName: string;
@@ -121,7 +131,13 @@ function SingleTranscript({
     if (data) onLoaded(data);
   }, [data, onLoaded]);
 
+  const notIssued = isError && isNotIssuedError(error);
+  useEffect(() => {
+    if (notIssued) onNotIssued?.(studentId, termId);
+  }, [notIssued, onNotIssued, studentId, termId]);
+
   if (isLoading) return <LoadingSkeleton rows={6} />;
+  if (notIssued && onNotIssued) return null;
   if (isError) return <ErrorState message={errorMessage(error)} onRetry={() => void refetch()} />;
   if (!data) return null;
   return (
@@ -144,6 +160,7 @@ export default function G07Transcripts() {
   const [classId, setClassId] = useState('');
   const [studentId, setStudentId] = useState('');
   const [transcriptResults, setTranscriptResults] = useState<Record<string, Transcript>>({});
+  const [notIssuedKeys, setNotIssuedKeys] = useState<Record<string, true>>({});
   const terms = useListTermsQuery(undefined, { skip: !token || !permission });
   // GET /subjects needs I06, which homeroom teachers do not have.
   const subjects = useListSubjectsQuery(undefined, {
@@ -156,6 +173,11 @@ export default function G07Transcripts() {
     setTranscriptResults((current) =>
       current[data.studentId] === data ? current : { ...current, [data.studentId]: data },
     );
+  }, []);
+
+  const handleNotIssued = useCallback((student: string, term: string) => {
+    const key = resultKey(student, term);
+    setNotIssuedKeys((current) => (current[key] ? current : { ...current, [key]: true }));
   }, []);
 
   const availableTerms = terms.data?.items ?? [];
@@ -197,13 +219,20 @@ export default function G07Transcripts() {
 
   const isStudent = Boolean(studentId);
   const isClass = Boolean(classId && !studentId);
-  const expectedCount = isStudent ? 1 : isClass ? classStudents.length : 0;
   const transcripts = Object.values(transcriptResults).filter(
     (data) =>
       data.termId === termId &&
       data.classId === classId &&
       (isStudent ? data.studentId === studentId : isClass),
   );
+  // In the class view only the report cards that were generated are shown and printed.
+  const issuedStudents = classStudents.filter(
+    (student) =>
+      !notIssuedKeys[resultKey(student.id, termId)] ||
+      transcripts.some((transcript) => transcript.studentId === student.id),
+  );
+  const expectedCount = isStudent ? 1 : isClass ? issuedStudents.length : 0;
+  const noneIssued = isClass && issuedStudents.length === 0;
   const allMissing = transcripts.flatMap((transcript) =>
     getMissingGrades(transcript.subjects, subjectNames).map((missing) => {
       const student = classStudents.find((item) => item.id === transcript.studentId);
@@ -292,12 +321,21 @@ export default function G07Transcripts() {
               studentId={s.id}
               termId={termId}
               onLoaded={handleTranscriptLoaded}
+              onNotIssued={handleNotIssued}
               studentName={`${s.firstName} ${s.lastName}`}
               className={selectedClass?.name ?? ''}
               termName={selectedTerm?.name ?? ''}
               subjectNames={subjectNames}
             />
           ))}
+
+        {noneIssued && (
+          <EmptyState
+            variant="no-results"
+            title="לא הופקו עדיין תעודות לכיתה זו במחצית זו."
+            text=""
+          />
+        )}
 
         {allMissing.length > 0 && (
           <Alert tone="warning" title="בדיקות לפני הפקה – ציונים חסרים" className="print:hidden">
@@ -312,7 +350,7 @@ export default function G07Transcripts() {
           </Alert>
         )}
 
-        {classId && (
+        {classId && !noneIssued && (
           <div className="print:hidden flex gap-3">
             <Button
               onClick={() => window.print()}
