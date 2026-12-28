@@ -137,6 +137,14 @@ describe('G07 transcripts', () => {
       );
       expect(screen.getAllByText('תעודת הישגים')).toHaveLength(2);
       expect(screen.queryByText(NOT_ISSUED)).not.toBeInTheDocument();
+
+      const note = screen.getByText(/הופקו 2 מתוך 12 תעודות/);
+      const nameOf = (id: string) => {
+        const student = shared.students.find((item) => item.id === id)!;
+        return `${student.firstName} ${student.lastName}`;
+      };
+      expect(note).toHaveTextContent(nameOf('stu-19'));
+      expect(note).not.toHaveTextContent(nameOf('stu-17'));
     });
 
     it('shows one message when the class has no report cards', async () => {
@@ -183,6 +191,7 @@ describe('G07 transcripts', () => {
     await choose('כיתה', CLASS_NAME);
 
     expect(await screen.findAllByText('תעודת הישגים')).toHaveLength(12);
+    expect(screen.queryByText(/עדיין לא הופקה תעודה/)).not.toBeInTheDocument();
     await choose('תלמיד', 'טל מזרחי');
 
     expect(await screen.findByText('בדיקות לפני הפקה – ציונים חסרים')).toBeInTheDocument();

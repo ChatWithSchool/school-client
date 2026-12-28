@@ -233,6 +233,10 @@ export default function G07Transcripts() {
   );
   const expectedCount = isStudent ? 1 : isClass ? issuedStudents.length : 0;
   const noneIssued = isClass && issuedStudents.length === 0;
+  const skippedStudents = classStudents.filter((student) => !issuedStudents.includes(student));
+  // Only after every request of the class has finished, so the count does not jump.
+  const showSkipped =
+    isClass && !noneIssued && skippedStudents.length > 0 && transcripts.length === expectedCount;
   const allMissing = transcripts.flatMap((transcript) =>
     getMissingGrades(transcript.subjects, subjectNames).map((missing) => {
       const student = classStudents.find((item) => item.id === transcript.studentId);
@@ -347,6 +351,13 @@ export default function G07Transcripts() {
                 </li>
               ))}
             </ul>
+          </Alert>
+        )}
+
+        {showSkipped && (
+          <Alert tone="info" className="print:hidden">
+            הופקו {issuedStudents.length} מתוך {classStudents.length} תעודות. עדיין לא הופקה תעודה
+            ל: {skippedStudents.map((s) => `${s.firstName} ${s.lastName}`).join(', ')}.
           </Alert>
         )}
 
